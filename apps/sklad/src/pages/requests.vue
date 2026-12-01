@@ -70,6 +70,19 @@ function scan(r: StockRequest, raw: string) {
     cameraFor.value = null
 }
 
+/** Отметить позицию нажатием (нет этикетки или сканера под рукой); повторное нажатие снимает отметку. */
+function toggle(r: StockRequest, barcode: string) {
+  if (r.status !== 'new')
+    return
+  const list = scanned[r.id] ?? (scanned[r.id] = [])
+  const i = list.indexOf(barcode)
+  if (i >= 0)
+    list.splice(i, 1)
+  else
+    list.push(barcode)
+  navigator.vibrate?.(20)
+}
+
 function scanTyped(r: StockRequest) {
   scan(r, codes[r.id] ?? '')
   codes[r.id] = ''
@@ -158,7 +171,7 @@ async function cancel(r: StockRequest) {
       <template v-if="r.status === 'new'">
         <div class="mt-3 flex gap-2">
           <Input
-            v-model="codes[r.id]" class="h-11" inputmode="search" autocomplete="off" placeholder="Сканируйте этикетку каждой позиции"
+            v-model="codes[r.id]" class="h-11" inputmode="search" autocomplete="off" placeholder="Сканируйте этикетку или отметьте позицию нажатием"
             @keydown.enter.prevent="scanTyped(r)"
           />
           <Button type="button" variant="outline" class="size-11 shrink-0" aria-label="Сканировать камерой" @click="cameraFor = cameraFor === r.id ? null : r.id">
@@ -169,13 +182,20 @@ async function cancel(r: StockRequest) {
       </template>
 
       <ul class="mt-3 divide-y">
-        <li v-for="l in r.lines" :key="l.id" class="flex items-center gap-3 py-2.5">
-          <span
-            :class="cn('grid size-6 shrink-0 place-items-center rounded-full border',
-                       (isScanned(r, l.variant.barcode) || r.status !== 'new') && 'border-success bg-success text-white')"
+        <li
+          v-for="l in r.lines" :key="l.id"
+          :class="cn('flex items-center gap-3 py-2.5', r.status === 'new' && 'cursor-pointer select-none active:bg-muted/60')"
+          @click="toggle(r, l.variant.barcode)"
+        >
+          <button
+            type="button" :disabled="r.status !== 'new'"
+            :aria-label="isScanned(r, l.variant.barcode) ? 'Снять отметку' : 'Отметить как собранное'"
+            :class="cn('grid size-8 shrink-0 place-items-center rounded-full border-2 transition',
+                       (isScanned(r, l.variant.barcode) || r.status !== 'new') ? 'border-success bg-success text-white' : 'border-muted-foreground/40')"
+            @click.stop="toggle(r, l.variant.barcode)"
           >
-            <Check v-if="isScanned(r, l.variant.barcode) || r.status !== 'new'" class="size-3.5" />
-          </span>
+            <Check v-if="isScanned(r, l.variant.barcode) || r.status !== 'new'" class="size-4" />
+          </button>
           <span class="min-w-0 flex-1">
             <b class="block truncate text-sm">{{ nameOf(l.variant) }}</b>
             <small class="text-xs text-muted-foreground"><code class="font-mono">{{ l.variant.barcode }}</code><template v-if="r.status === 'new'"> · на складе {{ qtyText(l.variant.stock) }}</template></small>
@@ -186,7 +206,7 @@ async function cancel(r: StockRequest) {
       </ul>
 
       <div v-if="r.status === 'new'" class="mt-3 flex items-center justify-between gap-3">
-        <span class="text-sm text-muted-foreground">Отсканировано {{ (scanned[r.id] ?? []).length }} из {{ r.lines.length }}</span>
+        <span class="text-sm text-muted-foreground">Собрано {{ (scanned[r.id] ?? []).length }} из {{ r.lines.length }}</span>
         <Button type="button" :disabled="!allScanned(r) || busy === r.id" @click="complete(r)">
           Выдал(а), списать
         </Button>

@@ -133,7 +133,7 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
 
     const client = deal.client ? await db('customer_profiles').where({ id: deal.client }).first('company_name') : null
     const header = {
-      deal_ref: `CRM №${deal.number}`,
+      deal_ref: String(deal.number),
       client_name: client?.company_name ?? null,
       manager_name: deal.manager ? await userName(db, deal.manager) : null,
       note: [
