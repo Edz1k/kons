@@ -162,9 +162,13 @@ function createExchange({ url, login, password, log }) {
       headers['Content-Type'] = 'application/octet-stream'
     const response = await fetch(`${base}${query}`, { method, headers, body, signal: AbortSignal.timeout(120_000) })
     const text = (await response.text()).trim()
-    const short = text.split('\n').slice(0, 3).join(' | ').slice(0, 300)
-    log(`${params.mode}${params.filename ? ` ${params.filename}` : ''}: HTTP ${response.status} ${short}`)
-    if (!response.ok || /^failure/i.test(text))
+    // checkauth возвращает cookie сессии — в журнал её не пишем
+    const short = (params.mode === 'checkauth' ? text.split('\n')[0] : text.split('\n').slice(0, 3).join(' | ')).slice(0, 300)
+    const failed = !response.ok || /^failure/i.test(text)
+    // по каждой фотографии — только ошибки, иначе журнал тонет в сотнях строк
+    if (failed || !params.filename?.startsWith('import_files/'))
+      log(`${params.mode}${params.filename ? ` ${params.filename}` : ''}: HTTP ${response.status} ${short}`)
+    if (failed)
       throw new Error(`Tilda: ${params.mode}${params.filename ? ` ${params.filename}` : ''} — ${short || `HTTP ${response.status}`}`)
     return text.split(/\r?\n/)
   }
