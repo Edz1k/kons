@@ -278,9 +278,16 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
       await exchange.import('offers.xml')
 
       // запоминаем, какие фото у каких товаров теперь в Tilda
+      // Вариант, который Tilda создаёт в этом обмене, фото не получает — она цепляет его только к уже
+      // существующему варианту. Поэтому фото нового варианта считаем отправленным со второго обмена:
+      // в первый помечаем вариант как известный (known:v<id>), во второй фото уйдёт ещё раз и прилипнет.
+      const multi = p => p.variants.length > 1 && p.variants.some(v => v.color)
       const sentNow = Object.fromEntries(catalog.items.flatMap(p => [
         [p.id, imagesKey(p)],
-        ...p.variants.filter(v => v.images[0]).map(v => [`v${v.id}`, v.images[0]]),
+        ...(multi(p) ? p.variants.map(v => [`known:v${v.id}`, true]) : []),
+        ...p.variants
+          .filter(v => v.images[0] && (!multi(p) || sentBefore[`known:v${v.id}`]))
+          .map(v => [`v${v.id}`, v.images[0]]),
       ]))
       await database('tilda_sync_settings').where({ id: 1 }).update({ sent_images: JSON.stringify(sentNow) })
 
