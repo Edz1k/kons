@@ -209,6 +209,8 @@ declare global {
   const useLastChanged: typeof import('@vueuse/core')['useLastChanged']
   const useLocalStorage: typeof import('@vueuse/core')['useLocalStorage']
   const useMagicKeys: typeof import('@vueuse/core')['useMagicKeys']
+  const useMail: typeof import('./composables/useMail')['useMail']
+  const useMailFiles: typeof import('./composables/useMailFiles')['useMailFiles']
   const useManualRefHistory: typeof import('@vueuse/core')['useManualRefHistory']
   const useMediaControls: typeof import('@vueuse/core')['useMediaControls']
   const useMediaQuery: typeof import('@vueuse/core')['useMediaQuery']
@@ -322,6 +324,12 @@ declare global {
   export type { Component, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
   // @ts-ignore
+  export type { SendPayload } from './composables/useMail'
+  import('./composables/useMail')
+  // @ts-ignore
+  export type { MailFile } from './composables/useMailFiles'
+  import('./composables/useMailFiles')
+  // @ts-ignore
   export type { NoCrmAccess } from './stores/session'
   import('./stores/session')
 }
@@ -333,6 +341,7 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly NoCrmAccess: UnwrapRef<typeof import('./stores/session')['NoCrmAccess']>
+    readonly ROLE_CUSTOMER: UnwrapRef<typeof import('./stores/session')['ROLE_CUSTOMER']>
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
     readonly ROLE_PRODUCTION: UnwrapRef<typeof import('./stores/session')['ROLE_PRODUCTION']>
@@ -533,6 +542,8 @@ declare module 'vue' {
     readonly useLastChanged: UnwrapRef<typeof import('@vueuse/core')['useLastChanged']>
     readonly useLocalStorage: UnwrapRef<typeof import('@vueuse/core')['useLocalStorage']>
     readonly useMagicKeys: UnwrapRef<typeof import('@vueuse/core')['useMagicKeys']>
+    readonly useMail: UnwrapRef<typeof import('./composables/useMail')['useMail']>
+    readonly useMailFiles: UnwrapRef<typeof import('./composables/useMailFiles')['useMailFiles']>
     readonly useManualRefHistory: UnwrapRef<typeof import('@vueuse/core')['useManualRefHistory']>
     readonly useMediaControls: UnwrapRef<typeof import('@vueuse/core')['useMediaControls']>
     readonly useMediaQuery: UnwrapRef<typeof import('@vueuse/core')['useMediaQuery']>
@@ -584,6 +595,7 @@ declare module 'vue' {
     readonly useSorted: UnwrapRef<typeof import('@vueuse/core')['useSorted']>
     readonly useSpeechRecognition: UnwrapRef<typeof import('@vueuse/core')['useSpeechRecognition']>
     readonly useSpeechSynthesis: UnwrapRef<typeof import('@vueuse/core')['useSpeechSynthesis']>
+    readonly useStageChange: UnwrapRef<typeof import('./composables/useStageChange')['useStageChange']>
     readonly useStepper: UnwrapRef<typeof import('@vueuse/core')['useStepper']>
     readonly useStorage: UnwrapRef<typeof import('@vueuse/core')['useStorage']>
     readonly useStorageAsync: UnwrapRef<typeof import('@vueuse/core')['useStorageAsync']>

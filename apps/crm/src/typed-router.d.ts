@@ -24,6 +24,7 @@ declare module 'vue-router/auto-routes' {
     '/debts': RouteRecordInfo<'/debts', '/debts', Record<never, never>, Record<never, never>>,
     '/inbox': RouteRecordInfo<'/inbox', '/inbox', Record<never, never>, Record<never, never>>,
     '/login': RouteRecordInfo<'/login', '/login', Record<never, never>, Record<never, never>>,
+    '/mail': RouteRecordInfo<'/mail', '/mail', Record<never, never>, Record<never, never>>,
     '/production': RouteRecordInfo<'/production', '/production', Record<never, never>, Record<never, never>>,
     '/staff': RouteRecordInfo<'/staff', '/staff', Record<never, never>, Record<never, never>>,
     '/stats': RouteRecordInfo<'/stats', '/stats', Record<never, never>, Record<never, never>>,

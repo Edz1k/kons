@@ -10,3 +10,6 @@ node_modules
 .env
 .env.*
 
+
+# почта CRM: index.js собирается из src (npm run build в папке расширения)
+directus/extensions/directus-extension-crm-mail/index.js

@@ -1,12 +1,12 @@
 /**
- * Живые обновления CRM через WebSocket Directus: подписка на сделки, позиции, оплаты, заявки, клиентов
- * и уведомления. Права Directus действуют и здесь — сотрудник получает события только по тому, что видит.
+ * Живые обновления CRM через WebSocket Directus: подписка на сделки, позиции, оплаты, заявки, клиентов,
+ * переписки почты и уведомления. Права Directus действуют и здесь — сотрудник получает события только по тому, что видит.
  * Обрыв связи — переподключение с паузой; на всякий случай раз в минуту данные перечитываются целиком.
  */
 import { toast } from 'vue-sonner'
 import { accessToken, WS_URL } from '~/api/directus'
 
-type Collection = 'crm_deals' | 'crm_deal_items' | 'crm_payments' | 'crm_leads' | 'customer_profiles' | 'crm_notifications'
+type Collection = 'crm_deals' | 'crm_deal_items' | 'crm_payments' | 'crm_leads' | 'customer_profiles' | 'crm_notifications' | 'crm_mail_threads'
 
 export function useRealtime() {
   const crm = useCrmStore()
@@ -22,7 +22,7 @@ export function useRealtime() {
 
   const collections = computed<Collection[]>(() => session.isProd
     ? ['crm_deals', 'crm_deal_items']
-    : ['crm_deals', 'crm_deal_items', 'crm_payments', 'crm_leads', 'customer_profiles', 'crm_notifications'])
+    : ['crm_deals', 'crm_deal_items', 'crm_payments', 'crm_leads', 'customer_profiles', 'crm_notifications', 'crm_mail_threads'])
 
   /** События приходят пачками — перечитываем коллекцию не чаще раза в 400 мс. */
   function schedule(collection: Collection) {
@@ -37,6 +37,8 @@ export function useRealtime() {
         await crm.loadLeads().catch(() => {})
       if (todo.has('customer_profiles'))
         await crm.loadClients().catch(() => {})
+      if (todo.has('crm_mail_threads'))
+        await crm.loadMailThreads().catch(() => {})
       if (todo.has('crm_notifications')) {
         const before = new Set(crm.notifications.map(n => n.id))
         await crm.loadNotifications().catch(() => {})

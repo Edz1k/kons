@@ -4,6 +4,7 @@ import { MessageCircle, Phone, Plus, Search, UsersRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { money, phoneHref, STAGE_NAME, total, whatsappHref } from '~/utils/crm'
+import { mailDate } from '~/utils/mail'
 
 /**
  * Клиенты — это customer_profiles сайта: у кого есть кабинет на сайте, тот здесь тоже.
@@ -30,6 +31,7 @@ const list = computed(() => {
 })
 
 const dealsOf = (id: number) => crm.deals.filter(d => d.client === id)
+const mailOf = (id: number) => crm.mailThreads.filter(t => t.client === id).slice(0, 8)
 
 function edit(c: Client) {
   editing.value = c
@@ -155,6 +157,28 @@ async function save() {
             <small class="text-xs text-muted-foreground">{{ STAGE_NAME[d.stage] }}</small>
             <b class="text-xs tabular-nums">{{ money(total(d)) }}</b>
           </RouterLink>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center">
+            <h3 class="flex-1 text-xs font-bold text-muted-foreground uppercase">
+              Переписка
+            </h3>
+            <RouterLink :to="{ path: '/mail', query: { compose: 1, client: editing.id } }" class="text-xs font-semibold text-primary" @click="editing = null">
+              Написать письмо
+            </RouterLink>
+          </div>
+          <RouterLink
+            v-for="t in mailOf(editing.id)" :key="t.id" :to="{ path: '/mail', query: { thread: t.id } }"
+            class="flex items-center gap-2 rounded-xl px-2 py-1.5 text-sm hover:bg-muted" @click="editing = null"
+          >
+            <span v-if="t.unread" class="size-1.5 shrink-0 rounded-full bg-primary" />
+            <span class="min-w-0 flex-1 truncate" :class="t.unread && 'font-semibold'">{{ t.subject || 'Без темы' }}</span>
+            <small class="text-xs text-muted-foreground">{{ mailDate(t.last_date) }}</small>
+          </RouterLink>
+          <p v-if="!mailOf(editing.id).length" class="px-2 text-xs text-muted-foreground">
+            Писем пока нет. Письма с адреса из поля «Почта» привяжутся сами.
+          </p>
         </div>
 
         <DialogFooter>

@@ -1,6 +1,6 @@
 export type Role = 'head' | 'mgr' | 'prod'
 export type Stage = 'new' | 'calc' | 'mock' | 'pay' | 'prod' | 'ready' | 'done' | 'lost'
-export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call'
+export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail'
 export type Mockup = 'none' | 'wait' | 'ok'
 export type PrState = 'queue' | 'work' | 'done'
 
@@ -119,13 +119,31 @@ export interface Lead {
   status: 'new' | 'done'
   deal: number | null
   date_created: string
+  /** заявки с сайта: какая форма и на какой странице */
+  form?: 'contact' | 'product' | null
+  page?: string | null
+  /** источник визита — пишет сайт, в админке Directus скрыто */
+  utm_source?: string | null
+  utm_medium?: string | null
+  utm_campaign?: string | null
+  utm_content?: string | null
+  utm_term?: string | null
+  gclid?: string | null
+  gbraid?: string | null
+  wbraid?: string | null
+  yclid?: string | null
+  fbclid?: string | null
+  landing_page?: string | null
+  referrer?: string | null
 }
 
 export interface Notification {
   id: number
   deal: number | null
   lead: number | null
-  kind: 'lead' | 'chat' | 'call' | 'ready' | 'system'
+  /** «пришло письмо» — ведёт в переписку */
+  mail_thread?: number | null
+  kind: 'lead' | 'chat' | 'call' | 'mail' | 'ready' | 'system'
   text: string
   warn: boolean
   read_at: string | null
@@ -140,4 +158,72 @@ export interface VariantOption {
   reserved_qty: number | null
   product: { id: number, title: string, price: number | null } | null
   color: { name: string } | null
+}
+
+/** Почта CRM (ящик zakaz@): переписка = цепочка писем с одним человеком. */
+export type MailFolder = 'inbox' | 'sent' | 'spam' | 'trash'
+
+export interface MailAddress {
+  name: string | null
+  address: string
+}
+
+export interface MailAttachment {
+  part: string
+  filename: string
+  type: string
+  size: number
+  cid: string | null
+  inline: boolean
+}
+
+export interface MailThread {
+  id: number
+  subject: string | null
+  last_date: string | null
+  last_from: string | null
+  last_direction: 'in' | 'out' | null
+  snippet: string | null
+  message_count: number
+  unread: number
+  in_inbox: boolean
+  in_sent: boolean
+  in_spam: boolean
+  in_trash: boolean
+  has_attachments: boolean
+  contact_email: string | null
+  contact_name: string | null
+  client: number | null
+  deal: number | null
+  manager: string | null
+  status: 'open' | 'done'
+}
+
+export interface MailMessage {
+  id: number
+  thread: number
+  folder: MailFolder | 'other'
+  subject: string | null
+  from_name: string | null
+  from_email: string | null
+  to_list: MailAddress[] | null
+  cc_list: MailAddress[] | null
+  reply_to: string | null
+  date: string | null
+  snippet: string | null
+  text: string | null
+  html: string | null
+  attachments: MailAttachment[] | null
+  seen: boolean
+  flagged: boolean
+  direction: 'in' | 'out'
+  sent_by: string | null
+}
+
+export interface MailStatus {
+  configured: boolean
+  user: string | null
+  connected: boolean
+  lastSyncAt: string | null
+  error: string | null
 }

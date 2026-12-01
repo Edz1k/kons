@@ -1,4 +1,4 @@
-import type { Client, Deal, Lead, Notification, Staff } from '~/types/crm'
+import type { Client, Deal, Lead, MailThread, Notification, Staff } from '~/types/crm'
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
@@ -8,6 +8,7 @@ const CLIENT_FIELDS = 'id,user,company_name,contact_name,phone,instagram,email,m
 const STAFF_FIELDS = 'id,first_name,last_name,role,status'
 /** заявка складу: выдал ли склад товар в цех */
 const WAREHOUSE_FIELDS = 'warehouse_request.id,warehouse_request.status,warehouse_request.completed_at'
+const MAIL_THREAD_FIELDS = 'id,subject,last_date,last_from,last_direction,snippet,message_count,unread,in_inbox,in_sent,in_spam,in_trash,has_attachments,contact_email,contact_name,client,deal,manager,status'
 
 /**
  * Данные CRM на сессию. Источник правды — Directus: права там же решают, кто что видит
@@ -20,6 +21,8 @@ export const useCrmStore = defineStore('crm', () => {
   const clients = ref<Client[]>([])
   const leads = ref<Lead[]>([])
   const notifications = ref<Notification[]>([])
+  /** почта zakaz@: переписки (письма грузятся при открытии переписки) */
+  const mailThreads = ref<MailThread[]>([])
   const staff = ref<Staff[]>([])
   /** роли с правами администратора Directus — это руководители CRM */
   const adminRoles = ref(new Set<string>())
@@ -28,6 +31,7 @@ export const useCrmStore = defineStore('crm', () => {
   const dealById = computed(() => new Map(deals.value.map(d => [d.id, d])))
   const clientById = computed(() => new Map(clients.value.map(c => [c.id, c])))
   const staffById = computed(() => new Map(staff.value.map(u => [u.id, u])))
+  const mailThreadById = computed(() => new Map(mailThreads.value.map(t => [t.id, t])))
 
   const clientName = (id: number | null | undefined) => (id ? clientById.value.get(id)?.company_name || `Клиент #${id}` : 'Без клиента')
   const staffName = (id: string | null | undefined) => (id ? personName(staffById.value.get(id) ?? null) : '—')
@@ -56,6 +60,14 @@ export const useCrmStore = defineStore('crm', () => {
     leads.value = await api<Lead[]>('/items/crm_leads', { query: { fields: '*', sort: '-date_created', limit: 300 } })
   }
 
+  async function loadMailThreads() {
+    if (session.isProd)
+      return
+    mailThreads.value = await api<MailThread[]>('/items/crm_mail_threads', {
+      query: { fields: MAIL_THREAD_FIELDS, sort: '-last_date', limit: 1000 },
+    })
+  }
+
   async function loadNotifications() {
     if (session.isProd)
       return
@@ -78,7 +90,7 @@ export const useCrmStore = defineStore('crm', () => {
 
   async function loadAll() {
     try {
-      await Promise.all([loadStaff(), loadClients(), loadDeals(), loadLeads(), loadNotifications()])
+      await Promise.all([loadStaff(), loadClients(), loadDeals(), loadLeads(), loadNotifications(), loadMailThreads().catch(() => {})])
       loaded.value = true
     }
     catch (error) {
@@ -107,6 +119,8 @@ export const useCrmStore = defineStore('crm', () => {
   const unread = computed(() => notifications.value.filter(n => !n.read_at))
   const openLeads = computed(() => leads.value.filter(l => l.status === 'new'))
   const debtors = computed(() => deals.value.filter(d => ['ready', 'done'].includes(d.stage) && balance(d) > 0))
+  /** непрочитанные переписки во «Входящих» — свои и ничьи (чужие руководителю не считаем) */
+  const mailUnread = computed(() => mailThreads.value.filter(t => t.in_inbox && t.unread > 0 && (!t.manager || t.manager === session.me?.id)).length)
 
   async function markRead(ids: number[]) {
     if (!ids.length)
@@ -124,6 +138,7 @@ export const useCrmStore = defineStore('crm', () => {
     clients.value = []
     leads.value = []
     notifications.value = []
+    mailThreads.value = []
     staff.value = []
     loaded.value = false
   }
@@ -133,6 +148,9 @@ export const useCrmStore = defineStore('crm', () => {
     clients,
     leads,
     notifications,
+    mailThreads,
+    mailThreadById,
+    mailUnread,
     staff,
     loaded,
     dealById,
@@ -148,6 +166,7 @@ export const useCrmStore = defineStore('crm', () => {
     loadClients,
     loadLeads,
     loadNotifications,
+    loadMailThreads,
     loadStaff,
     loadAll,
     refreshDeal,

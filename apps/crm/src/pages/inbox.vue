@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { Lead } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Check, Inbox, MessageCircle, Phone, Plus } from '@lucide/vue'
+import { Check, Inbox, Megaphone, MessageCircle, Phone, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { phoneHref, SOURCES, whatsappHref, when } from '~/utils/crm'
+import { phoneHref, SOURCES, visitSource, whatsappHref, when } from '~/utils/crm'
 
 /**
  * Входящие: заявки с сайта (а позже — WhatsApp и звонки). Менеджер берёт ничью заявку себе
@@ -18,6 +18,9 @@ const newDealOpen = ref(false)
 const leadForDeal = ref<Lead | null>(null)
 
 const list = computed(() => crm.leads.filter(l => l.status === tab.value))
+/** заявки с сайта: откуда пришёл человек (реклама, поиск, прямой заход) */
+const visits = computed(() => new Map(list.value.map(l => [l.id, visitSource(l)])))
+const SITE = 'https://brillex.kz'
 
 async function patchLead(l: Lead, body: Partial<Lead>, done?: string) {
   try {
@@ -69,6 +72,16 @@ function toDeal(l: Lead | null) {
       <small v-if="l.sender && (l.client || l.company)" class="text-xs text-muted-foreground">{{ l.sender }}</small>
       <p v-if="l.text" class="mt-2 line-clamp-5 text-sm whitespace-pre-line text-foreground/80">
         {{ l.text }}
+      </p>
+      <p v-if="visits.get(l.id)" class="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Megaphone class="mt-0.5 size-3.5 shrink-0" />
+        <span class="min-w-0">
+          <b class="font-semibold text-foreground/80">{{ visits.get(l.id)!.channel }}</b>
+          <span v-for="d in visits.get(l.id)!.details" :key="d"> · {{ d }}</span>
+          <template v-if="l.page">
+            · <a :href="SITE + l.page" target="_blank" rel="noopener" class="break-all underline underline-offset-2 hover:text-foreground">{{ l.page.split('?')[0] }}</a>
+          </template>
+        </span>
       </p>
 
       <div class="mt-auto flex flex-wrap items-center gap-2 pt-3">

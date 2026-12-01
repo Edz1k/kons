@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import ProfileDialog from '@brillex/shared/components/app/ProfileDialog.vue'
-import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, MoreHorizontal, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
+import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MoreHorizontal, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
 import { api } from '~/api/directus'
 import { initials, when } from '~/utils/crm'
 
@@ -24,6 +24,7 @@ const bellOpen = ref(false)
 const MAIN: NavItem[] = [
   { to: '/inbox', title: 'Входящие', icon: Inbox },
   { to: '/deals', title: 'Сделки', icon: KanbanSquare },
+  { to: '/mail', title: 'Почта', icon: Mail },
   { to: '/production', title: 'Цех', icon: Factory, prod: true },
   { to: '/debts', title: 'Долги', icon: Wallet },
 ]
@@ -38,17 +39,19 @@ const more = computed(() => (session.isProd ? [] : MORE.filter(n => !n.head || s
 const all = computed(() => [...main.value, ...more.value])
 const isActive = (to: string) => route.path.startsWith(to)
 const moreActive = computed(() => more.value.some(n => isActive(n.to)))
-const badge = (to: string) => (to === '/inbox' ? crm.openLeads.length : to === '/debts' ? crm.debtors.length : to === '/production' ? crm.deals.filter(d => d.stage === 'prod' && d.pr_state !== 'done').length : 0)
+const badge = (to: string) => (to === '/inbox' ? crm.openLeads.length : to === '/mail' ? crm.mailUnread : to === '/debts' ? crm.debtors.length : to === '/production' ? crm.deals.filter(d => d.stage === 'prod' && d.pr_state !== 'done').length : 0)
 
 function go(to: string) {
   moreOpen.value = false
   router.push(to)
 }
 
-function openNotification(id: number, deal: number | null, lead: number | null) {
+function openNotification(id: number, deal: number | null, lead: number | null, mailThread?: number | null) {
   crm.markRead([id])
   bellOpen.value = false
-  if (deal)
+  if (mailThread)
+    router.push({ path: '/mail', query: { thread: mailThread } })
+  else if (deal)
     router.push({ path: '/deals', query: { deal } })
   else if (lead)
     router.push('/inbox')
@@ -123,13 +126,13 @@ onBeforeUnmount(realtime.stop)
 
     <!-- телефон: нижнее меню (у цеха один раздел — меню не нужно) -->
     <nav v-if="!session.isProd" class="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-      <div class="grid h-16 grid-cols-5">
+      <div class="grid h-16" :style="{ gridTemplateColumns: `repeat(${main.length + 1}, minmax(0, 1fr))` }">
         <RouterLink
           v-for="n in main" :key="n.to" :to="n.to"
           class="relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold active:bg-muted"
           :class="isActive(n.to) ? 'text-foreground' : 'text-muted-foreground'"
         >
-          <span class="grid h-7 w-12 place-items-center rounded-full transition" :class="isActive(n.to) && 'bg-foreground text-background'">
+          <span class="grid h-7 w-11 place-items-center rounded-full transition" :class="isActive(n.to) && 'bg-foreground text-background'">
             <component :is="n.icon" class="size-5" />
           </span>
           {{ n.title }}
@@ -197,7 +200,7 @@ onBeforeUnmount(realtime.stop)
         </SheetHeader>
         <ul class="divide-y overflow-y-auto">
           <li v-for="item in crm.notifications" :key="item.id">
-            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead)">
+            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread)">
               <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="item.read_at ? 'bg-transparent' : item.warn ? 'bg-warning' : 'bg-primary'" />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm" :class="!item.read_at && 'font-semibold'">{{ item.text }}</span>

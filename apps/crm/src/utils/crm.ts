@@ -1,4 +1,4 @@
-import type { Deal, DealItem, Mockup, PrState, Source, Stage, UserRef } from '~/types/crm'
+import type { Deal, DealItem, Lead, Mockup, PrState, Source, Stage, UserRef } from '~/types/crm'
 
 /** Воронка: порядок стадий на доске. «Отказ» — отдельно. */
 export const STAGES: { id: Exclude<Stage, 'lost'>, name: string, short: string, tone: string }[] = [
@@ -13,7 +13,7 @@ export const STAGES: { id: Exclude<Stage, 'lost'>, name: string, short: string, 
 export const STAGE_NAME: Record<Stage, string> = { ...Object.fromEntries(STAGES.map(s => [s.id, s.name])), lost: 'Отказ' } as Record<Stage, string>
 export const ACTIVE_STAGES: Stage[] = ['new', 'calc', 'mock', 'pay', 'prod', 'ready']
 
-export const SOURCES: Record<Source, string> = { wa: 'WhatsApp', ig: 'Instagram', tg: 'Telegram', site: 'Сайт', call: 'Звонок' }
+export const SOURCES: Record<Source, string> = { wa: 'WhatsApp', ig: 'Instagram', tg: 'Telegram', site: 'Сайт', call: 'Звонок', mail: 'Почта' }
 export const MOCKUPS: Record<Mockup, { name: string, cls: string }> = {
   none: { name: 'Нет макета', cls: '' },
   wait: { name: 'Макет на согласовании', cls: 'bg-warning/10 text-warning' },
@@ -109,4 +109,64 @@ export function whatsappHref(phone: string | null | undefined) {
   if (d.length === 10)
     d = `7${d}`
   return d.length >= 11 ? `https://wa.me/${d}` : ''
+}
+
+/**
+ * Кампании Google Ads (аккаунт Brillex 137-963-4617). В ссылках объявлений utm_campaign = {campaignid} —
+ * Google не умеет подставлять название, поэтому переводим номер в имя здесь. Новая кампания без строки
+ * в этом списке покажется как «кампания №…».
+ */
+const GOOGLE_CAMPAIGNS: Record<string, string> = {
+  24457357881: 'Новогодние подарки',
+  24467311859: 'Мерч',
+  24524527665: 'Новогодние и корпоративные 2026',
+  24529011513: 'Нанесение логотипа',
+}
+
+function hostOf(url: string | null | undefined) {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, '') : ''
+  }
+  catch {
+    return ''
+  }
+}
+
+/**
+ * Откуда пришёл посетитель сайта, по-человечески: канал («Google Ads», «Поиск Яндекса», «Прямой заход»)
+ * и подробности (кампания, ключевое слово). Только для заявок с сайта.
+ */
+export function visitSource(l: Lead): { channel: string, details: string[] } | null {
+  if (l.source !== 'site')
+    return null
+  const src = (l.utm_source ?? '').toLowerCase()
+  const medium = (l.utm_medium ?? '').toLowerCase()
+  const paid = /cpc|ppc|paid|cpm/.test(medium)
+  const ref = hostOf(l.referrer)
+
+  let channel: string
+  if (l.gclid || l.gbraid || l.wbraid || (src === 'google' && paid))
+    channel = 'Google Ads'
+  else if (l.yclid || (/yandex|direct/.test(src) && paid))
+    channel = 'Яндекс Директ'
+  else if (/facebook|instagram|^fb$|^ig$|meta/.test(src))
+    channel = paid ? 'Реклама Instagram / Facebook' : 'Instagram / Facebook'
+  else if (l.utm_source)
+    channel = [l.utm_source, l.utm_medium].filter(Boolean).join(' / ')
+  else if (l.fbclid || /instagram\.com|facebook\.com/.test(ref))
+    channel = 'Instagram / Facebook'
+  else if (/(?:^|\.)google\./.test(ref))
+    channel = 'Поиск Google'
+  else if (/(?:^|\.)(?:yandex\.|ya\.ru)/.test(ref))
+    channel = 'Поиск Яндекса'
+  else if (ref)
+    channel = ref
+  else
+    channel = 'Прямой заход'
+
+  const campaign = l.utm_campaign
+    ? (channel === 'Google Ads' && GOOGLE_CAMPAIGNS[l.utm_campaign]) || (/^\d+$/.test(l.utm_campaign) ? `кампания №${l.utm_campaign}` : l.utm_campaign)
+    : ''
+  const details = [campaign, l.utm_term ? `«${l.utm_term}»` : ''].filter(Boolean)
+  return { channel, details }
 }

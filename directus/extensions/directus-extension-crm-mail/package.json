@@ -1,0 +1,22 @@
+{
+  "name": "directus-extension-crm-mail",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM: почта zakaz@ — забирает письма по IMAP, собирает переписки, отправляет ответы из CRM",
+  "directus:extension": {
+    "type": "endpoint",
+    "path": "index.js",
+    "source": "src/index.js",
+    "host": "^11.0.0"
+  },
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --platform=node --format=esm --target=node22 --legal-comments=none --outfile=index.js --banner:js=\"import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);\""
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.1",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.1",
+    "nodemailer": "^10.6.2"
+  }
+}

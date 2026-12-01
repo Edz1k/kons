@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Client, Deal, Mockup, Source } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, CalendarDays, MessageCircle, Phone, UserRound } from '@lucide/vue'
-import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, whatsappHref } from '~/utils/crm'
+import { AlertTriangle, CalendarDays, Mail, Megaphone, MessageCircle, PenSquare, Phone, UserRound } from '@lucide/vue'
+import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource, whatsappHref } from '~/utils/crm'
+import { mailDate } from '~/utils/mail'
 
 /**
  * Карточка сделки. Открывается из любого раздела по ?deal=<id> — ссылку можно переслать коллеге.
@@ -46,6 +47,19 @@ function save<K extends keyof Deal>(key: K, value: Deal[K]) {
 const pickClient = (c: Client) => save('client', c.id)
 const tel = computed(() => phoneHref(client.value?.phone))
 const wa = computed(() => whatsappHref(client.value?.phone))
+/** переписка по почте: привязанная к сделке и все письма её клиента */
+const threads = computed(() => deal.value
+  ? crm.mailThreads.filter(t => t.deal === deal.value!.id || (deal.value!.client && t.client === deal.value!.client)).slice(0, 6)
+  : [])
+function writeMail() {
+  router.push({ path: '/mail', query: { compose: 1, client: deal.value?.client ?? undefined, deal: deal.value?.id } })
+}
+
+/** сделка из заявки с сайта — какая реклама её привела */
+const visit = computed(() => {
+  const lead = deal.value ? crm.leads.find(l => l.deal === deal.value!.id) : null
+  return lead ? visitSource(lead) : null
+})
 </script>
 
 <template>
@@ -122,6 +136,34 @@ const wa = computed(() => whatsappHref(client.value?.phone))
               </div>
               <p v-if="client?.crm_note" class="mt-2 rounded-xl bg-muted p-2.5 text-xs">
                 {{ client.crm_note }}
+              </p>
+            </section>
+
+            <p v-if="visit" class="flex items-start gap-2 rounded-2xl border bg-background p-3 text-xs text-muted-foreground">
+              <Megaphone class="mt-0.5 size-4 shrink-0" />
+              <span>Заявка с сайта: <b class="text-foreground">{{ visit.channel }}</b><span v-for="d in visit.details" :key="d"> · {{ d }}</span></span>
+            </p>
+
+            <!-- почта -->
+            <section v-if="!session.isProd" class="rounded-2xl border bg-background p-3">
+              <div class="flex items-center gap-2">
+                <Mail class="size-4 text-muted-foreground" />
+                <b class="flex-1 text-sm">Переписка</b>
+                <Button type="button" variant="ghost" size="sm" class="h-8 gap-1.5 rounded-full" @click="writeMail">
+                  <PenSquare /> Написать
+                </Button>
+              </div>
+              <ul v-if="threads.length" class="mt-1 divide-y">
+                <li v-for="t in threads" :key="t.id">
+                  <RouterLink :to="{ path: '/mail', query: { thread: t.id } }" class="flex items-center gap-2 py-2 text-sm hover:text-primary">
+                    <span v-if="t.unread" class="size-1.5 shrink-0 rounded-full bg-primary" />
+                    <span class="min-w-0 flex-1 truncate" :class="t.unread && 'font-semibold'">{{ t.subject || 'Без темы' }}</span>
+                    <small class="shrink-0 text-xs text-muted-foreground">{{ mailDate(t.last_date) }}</small>
+                  </RouterLink>
+                </li>
+              </ul>
+              <p v-else class="mt-1 text-xs text-muted-foreground">
+                Писем с этим клиентом пока нет
               </p>
             </section>
 
