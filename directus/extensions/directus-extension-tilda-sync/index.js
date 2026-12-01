@@ -230,8 +230,16 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
 
     try {
       const catalog = await loadCatalog(database)
-      const images = [...new Set(catalog.items.flatMap(p => p.images))]
-      write(`товаров ${catalog.items.length}, разделов ${catalog.categories.length}, фото ${images.length}`)
+      // Фото уходят только у новых товаров и у тех, где набор фото поменялся: Tilda на каждую присланную
+      // картинку добавляет её в товар, и при каждом обмене фото бы дублировались.
+      const sentBefore = settings.sent_images ?? {}
+      const imagesKey = p => p.images.join(',')
+      const outgoing = {
+        ...catalog,
+        items: catalog.items.map(p => (sentBefore[p.id] === imagesKey(p) ? { ...p, images: [] } : p)),
+      }
+      const images = [...new Set(outgoing.items.flatMap(p => p.images))]
+      write(`товаров ${catalog.items.length}, разделов ${catalog.categories.length}, новых или изменённых фото ${images.length}`)
 
       const exchange = createExchange({ url, login, password, log: write })
       await exchange.checkauth()
@@ -250,10 +258,14 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
       }
       write(`фото отправлено: ${sent} из ${images.length}`)
 
-      await exchange.file('import.xml', Buffer.from(buildImportXml(catalog), 'utf8'))
+      await exchange.file('import.xml', Buffer.from(buildImportXml(outgoing), 'utf8'))
       await exchange.file('offers.xml', Buffer.from(buildOffersXml(catalog), 'utf8'))
       await exchange.import('import.xml')
       await exchange.import('offers.xml')
+
+      // запоминаем, какие фото у каких товаров теперь в Tilda
+      const sentNow = Object.fromEntries(catalog.items.map(p => [p.id, imagesKey(p)]))
+      await database('tilda_sync_settings').where({ id: 1 }).update({ sent_images: JSON.stringify(sentNow) })
 
       const summary = `Выгружено ${catalog.items.length} товаров и ${sent} фото за ${Math.round((Date.now() - started) / 1000)} с`
       write(summary)
@@ -280,6 +292,13 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
     const settings = await database('tilda_sync_settings').first().catch(() => null)
     if (settings?.enabled)
       await run('расписание')
+  })
+
+  // «Выгрузить сейчас» в карточке настроек: раз в минуту смотрим флаг, снимаем его и запускаем обмен
+  schedule('* * * * *', async () => {
+    const taken = await database('tilda_sync_settings').where({ id: 1, run_now: true }).update({ run_now: false }).catch(() => 0)
+    if (taken)
+      await run('кнопка «Выгрузить сейчас»')
   })
 
   // сохранили настройки (вставили данные из Tilda или включили) — выгружаем сразу, не дожидаясь расписания
