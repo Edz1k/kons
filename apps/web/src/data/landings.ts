@@ -43,8 +43,6 @@ export interface LandingFaq {
 
 export interface Landing {
   path: string
-  /** Источник заявки в CRM. */
-  source: string
   seo: { title: string, description: string }
   eyebrow: string
   title: string
@@ -99,7 +97,6 @@ const FAQ_COMMON: LandingFaq[] = [
 export const LANDINGS = {
   newYear: {
     path: '/novogodnie-podarki',
-    source: 'landing-novogodnie-podarki',
     seo: {
       title: 'Новогодние корпоративные подарки с логотипом в Алматы',
       description: 'Новогодние подарки сотрудникам, клиентам и партнёрам с вашим логотипом. Наборы под бюджет, макет и фото образца до тиража, склад и производство в Алматы.',
@@ -129,7 +126,6 @@ export const LANDINGS = {
 
   corporateGifts: {
     path: '/korporativnye-podarki',
-    source: 'landing-korporativnye-podarki',
     seo: {
       title: 'Корпоративные подарки с логотипом в Алматы',
       description: 'Подарки клиентам, партнёрам и сотрудникам с логотипом компании: наборы, термосы, ежедневники, ручки. Тысячи позиций на складе в Алматы, своё производство нанесения.',
@@ -156,7 +152,6 @@ export const LANDINGS = {
 
   merch: {
     path: '/merch',
-    source: 'landing-merch',
     seo: {
       title: 'Корпоративный мерч с логотипом под ключ в Алматы',
       description: 'Мерч для компаний под ключ: одежда, сумки, посуда, аксессуары и полиграфия в одном стиле. Подбор, макет, нанесение на своём производстве, доставка по Казахстану.',
@@ -183,7 +178,6 @@ export const LANDINGS = {
 
   welcomePack: {
     path: '/welcome-pack',
-    source: 'landing-welcome-pack',
     seo: {
       title: 'Welcome pack для новых сотрудников с логотипом',
       description: 'Welcome pack в стиле вашего бренда: худи, термос, блокнот, ручка, бейдж. Подбор под бюджет, нанесение логотипа, сборка наборов на складе в Алматы.',
@@ -209,7 +203,6 @@ export const LANDINGS = {
   },
   clothing: {
     path: '/odezhda-s-logotipom',
-    source: 'landing-odezhda-s-logotipom',
     seo: {
       title: 'Одежда с логотипом компании в Алматы: футболки, худи, поло',
       description: 'Корпоративная одежда с логотипом: футболки, поло, худи, свитшоты, кепки. Вышивка, DTF-печать, шелкография на своём производстве в Алматы.',
@@ -236,7 +229,6 @@ export const LANDINGS = {
 
   souvenirs: {
     path: '/suvenirnaya-produkciya',
-    source: 'landing-suvenirnaya-produkciya',
     seo: {
       title: 'Сувенирная продукция с логотипом в Алматы',
       description: 'Сувенирная и промо продукция с логотипом: ручки, термосы, блокноты, бутылки, ланьярды, наборы. Тысячи позиций на складе в Алматы, нанесение на своём производстве.',
@@ -263,7 +255,6 @@ export const LANDINGS = {
 
   printing: {
     path: '/nanesenie-logotipa',
-    source: 'landing-nanesenie-logotipa',
     seo: {
       title: 'Нанесение логотипа в Алматы: УФ-печать, гравировка, DTF, шелкография',
       description: 'Нанесение логотипа на сувениры и одежду на своём производстве в Алматы: УФ-печать, лазерная гравировка, DTF, шелкография, тиснение. Больше 10 станков, УФ и DTF от 1 дня.',

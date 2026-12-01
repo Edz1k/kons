@@ -183,7 +183,7 @@ const FLOW = {
         meta: {
           interface: 'input',
           width: 'full',
-          options: { placeholder: 'например, manager@vip-line.kz', trim: true },
+          options: { placeholder: 'например, zakaz@brillex.kz', trim: true },
           note: 'Заполните, чтобы сначала посмотреть письмо у себя. Пусто — письмо уйдёт всем клиентам.',
         },
       },

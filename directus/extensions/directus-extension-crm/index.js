@@ -7,6 +7,10 @@
  * Заявку от знакомого клиента сразу получает его менеджер (уведомление). Клиента узнаём только по точным
  * признакам: телефон (последние 10 цифр), Instagram, email из карточки или точное название компании из формы.
  * Заявки от новых людей видят все менеджеры во «Входящих».
+ *
+ * Вместе с заявкой сайт присылает, откуда пришёл посетитель: UTM-метки, ID кликов рекламы (gclid/gbraid/wbraid —
+ * Google Ads, yclid — Директ, fbclid — Meta), страницу входа, реферер и ClientID Метрики/GA4. Всё это лежит
+ * в заявке как есть: по gclid/yclid потом можно вернуть в рекламу офлайн-конверсию «сделка закрыта».
  */
 import process from 'node:process'
 
@@ -21,6 +25,52 @@ const digits = s => String(s ?? '').replace(/\D/g, '')
 const phoneKeys = s => String(s ?? '').split(/[,;]/).map(x => digits(x).slice(-10)).filter(x => x.length === 10)
 const igKeys = s => String(s ?? '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^@/, '')).filter(x => x.length > 1)
 const str = (v, n) => String(v ?? '').trim().slice(0, n)
+
+/** Поля источника визита и их длина в таблице crm_leads. */
+const TRACKING = {
+  utm_source: 200,
+  utm_medium: 200,
+  utm_campaign: 200,
+  utm_content: 200,
+  utm_term: 200,
+  gclid: 200,
+  gbraid: 200,
+  wbraid: 200,
+  yclid: 200,
+  fbclid: 300,
+  landing_page: 300,
+  referrer: 300,
+  ym_client_id: 40,
+  ga_client_id: 60,
+}
+const FORMS = new Set(['contact', 'product'])
+
+/** Текст заявки: товар (первая строка станет названием сделки), артикул, комментарий. */
+function leadText(b) {
+  const product = str(b.product_title, 200)
+  const variant = str(b.variant_name, 100)
+  const sku = str(b.sku, 60)
+  const qty = Math.min(1e6, Math.max(0, Math.floor(Number(b.quantity) || 0)))
+  const lines = []
+  if (product)
+    lines.push(`${product}${variant ? ` (${variant})` : ''}${qty ? ` — ${qty} шт.` : ''}`)
+  if (sku)
+    lines.push(`Артикул: ${sku}`)
+  const text = str(b.text, 3000)
+  if (text)
+    lines.push(text)
+  return lines.join('\n')
+}
+
+function tracking(b) {
+  const out = {}
+  for (const [key, max] of Object.entries(TRACKING)) {
+    const value = str(b[key], max)
+    if (value)
+      out[key] = value
+  }
+  return out
+}
 
 /** Клиент по точным признакам из строки «откуда» и названия компании. */
 export async function matchClient(db, from, company) {
@@ -84,7 +134,8 @@ export default {
         const name = str(b.name, 100)
         const phone = str(b.phone, 40)
         const company = str(b.company, 150)
-        const text = str(b.text, 3000)
+        const form = FORMS.has(b.form) ? b.form : null
+        const text = leadText(b)
         if (digits(phone).length < 10 && !text)
           return fail(res, 400, 'Укажите телефон или текст заявки')
 
@@ -94,10 +145,13 @@ export default {
         const [lead] = await database('crm_leads').insert({
           source: 'site',
           sender,
-          text: text || 'Заявка с сайта',
+          text: text || (form === 'contact' ? 'Просит связаться (форма на сайте)' : 'Заявка с сайта'),
           company: company || null,
           client: client?.id ?? null,
           manager: client?.manager ?? null,
+          form,
+          page: str(b.page, 300) || null,
+          ...tracking(b),
         }).returning(['id'])
 
         if (client?.manager) {

@@ -175,6 +175,20 @@ export function trackGoal(goal: Goal, extra: Record<string, unknown> = {}) {
   }
 }
 
+/** Client ID GA4 — уходит вместе с заявкой в CRM: по нему можно отправить в GA4 событие «сделка закрыта». */
+export function getGaClientId(timeoutMs = 300): Promise<string | undefined> {
+  if (!enabled || !GA_ID || !window.gtag)
+    return Promise.resolve(undefined)
+
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), timeoutMs)
+    window.gtag!('get', GA_ID, 'client_id', (id: unknown) => {
+      clearTimeout(timer)
+      resolve(typeof id === 'string' && id ? id : undefined)
+    })
+  })
+}
+
 /** ClientID Метрики — уходит вместе с заявкой в CRM, чтобы потом связать сделку с визитом. */
 export function getMetrikaClientId(timeoutMs = 300): Promise<string | undefined> {
   if (!enabled || !YM_ID || !window.ym)

@@ -29,9 +29,9 @@ describe('подборки каталога /katalog', () => {
 describe('посадочные страницы', () => {
   const landings: Landing[] = Object.values(LANDINGS)
 
-  it('адреса и источники заявок уникальны', () => {
+  // источник заявки с посадочной — её адрес (поле page в заявке CRM)
+  it('адреса уникальны', () => {
     expect(new Set(landings.map(l => l.path)).size).toBe(landings.length)
-    expect(new Set(landings.map(l => l.source)).size).toBe(landings.length)
   })
 
   it('подвал ссылается только на существующие посадочные и на все', () => {

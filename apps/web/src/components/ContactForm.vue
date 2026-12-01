@@ -1,22 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useAmocrm } from '~/composables/useAmocrm'
-import { EMAIL_PRIMARY } from '~/constants/contacts'
+import { useLeadForm } from '~/composables/useLeadForm'
+import { EMAIL_PRIMARY, WHATSAPP_LINK } from '~/constants/contacts'
 import { trackGoal } from '~/utils/analytics'
 
 const props = withDefaults(defineProps<{
   email?: string
-  source?: string
   productTitle?: string
   variantName?: string
   sku?: string
   quantity?: string | number
 }>(), {
   email: EMAIL_PRIMARY,
-  source: 'layout-contact-form',
 })
 
-const { sendForm } = useAmocrm()
+const { sendLead } = useLeadForm()
 
 const name = ref('')
 const phone = ref('')
@@ -45,18 +43,14 @@ async function submitForm() {
   error.value = ''
 
   try {
-    const pageSource = typeof window !== 'undefined'
-      ? `${window.location.hostname}${window.location.pathname}-layout-form`
-      : props.source
-
-    await sendForm({
+    await sendLead({
+      form: 'contact',
       name: name.value.trim(),
       phone: phone.value,
-      source: pageSource,
-      product_title: props.productTitle || 'Обратная связь',
+      product_title: props.productTitle,
       variant_name: props.variantName,
       sku: props.sku,
-      quantity: props.quantity !== undefined ? String(props.quantity) : undefined,
+      quantity: props.quantity,
     })
 
     success.value = true
@@ -182,6 +176,7 @@ async function submitForm() {
               class="mt-5 text-sm text-red-500 font-medium md:text-base"
             >
               {{ error }}
+              <a :href="WHATSAPP_LINK" target="_blank" rel="noopener" class="text-slate-900 underline underline-offset-4">Напишите нам в WhatsApp</a>
             </p>
           </form>
         </div>

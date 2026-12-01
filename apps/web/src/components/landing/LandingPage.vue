@@ -289,5 +289,5 @@ const h2Class = 'mt-4 text-3xl font-black leading-[0.95] tracking-tight uppercas
     </div>
   </nav>
 
-  <ContactForm :source="landing.source" />
+  <ContactForm />
 </template>

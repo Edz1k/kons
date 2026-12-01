@@ -1,5 +1,7 @@
 /**
- * Откуда пришёл посетитель: UTM-метки, gclid / yclid, страница входа, реферер.
+ * Откуда пришёл посетитель: UTM-метки, ID кликов рекламы, страница входа, реферер.
+ * gclid / gbraid / wbraid — Google Ads (последние два — трафик с iPhone), yclid — Яндекс Директ,
+ * fbclid — реклама Meta (Instagram, Facebook).
  *
  * Запоминаем при заходе на сайт и отдаём вместе с заявкой в CRM — так в сделке видно,
  * какая кампания и какой запрос её привели. Модель «последний значимый переход»:
@@ -10,7 +12,7 @@
 const STORAGE_KEY = 'brillex_attribution'
 const TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-const PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'yclid'] as const
+const PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'gbraid', 'wbraid', 'yclid', 'fbclid'] as const
 
 export type Attribution = Partial<Record<typeof PARAMS[number] | 'landing_page' | 'referrer', string>> & {
   saved_at?: number

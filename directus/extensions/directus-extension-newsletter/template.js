@@ -17,7 +17,7 @@ const LINE = '#ece7e1'
 const CONTACTS = {
   phone: '+7 708 888 0378',
   phoneDigits: '77088880378',
-  email: 'Manager@vip-line.kz',
+  email: 'zakaz@brillex.kz',
   address: 'Алматы, Акселеу Сейдимбека 200',
 }
 

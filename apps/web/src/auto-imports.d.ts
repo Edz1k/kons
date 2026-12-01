@@ -209,6 +209,7 @@ declare global {
   const useJsonLd: typeof import('./composables/usePageSeo')['useJsonLd']
   const useKeyModifier: typeof import('@vueuse/core')['useKeyModifier']
   const useLastChanged: typeof import('@vueuse/core')['useLastChanged']
+  const useLeadForm: typeof import('./composables/useLeadForm')['useLeadForm']
   const useLink: typeof import('vue-router/auto')['useLink']
   const useLocalStorage: typeof import('@vueuse/core')['useLocalStorage']
   const useMagicKeys: typeof import('@vueuse/core')['useMagicKeys']
@@ -331,8 +332,8 @@ declare global {
   export type { Component, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
   // @ts-ignore
-  export type { AmoFormPayload } from './composables/useAmocrm'
-  import('./composables/useAmocrm')
+  export type { LeadFormPayload } from './composables/useLeadForm'
+  import('./composables/useLeadForm')
   // @ts-ignore
   export type { PageSeo } from './composables/usePageSeo'
   import('./composables/usePageSeo')
@@ -457,7 +458,6 @@ declare module 'vue' {
     readonly unrefElement: UnwrapRef<typeof import('@vueuse/core')['unrefElement']>
     readonly until: UnwrapRef<typeof import('@vueuse/core')['until']>
     readonly useActiveElement: UnwrapRef<typeof import('@vueuse/core')['useActiveElement']>
-    readonly useAmocrm: UnwrapRef<typeof import('./composables/useAmocrm')['useAmocrm']>
     readonly useAnimate: UnwrapRef<typeof import('@vueuse/core')['useAnimate']>
     readonly useArrayDifference: UnwrapRef<typeof import('@vueuse/core')['useArrayDifference']>
     readonly useArrayEvery: UnwrapRef<typeof import('@vueuse/core')['useArrayEvery']>
@@ -540,6 +540,7 @@ declare module 'vue' {
     readonly useJsonLd: UnwrapRef<typeof import('./composables/usePageSeo')['useJsonLd']>
     readonly useKeyModifier: UnwrapRef<typeof import('@vueuse/core')['useKeyModifier']>
     readonly useLastChanged: UnwrapRef<typeof import('@vueuse/core')['useLastChanged']>
+    readonly useLeadForm: UnwrapRef<typeof import('./composables/useLeadForm')['useLeadForm']>
     readonly useLink: UnwrapRef<typeof import('vue-router/auto')['useLink']>
     readonly useLocalStorage: UnwrapRef<typeof import('@vueuse/core')['useLocalStorage']>
     readonly useMagicKeys: UnwrapRef<typeof import('@vueuse/core')['useMagicKeys']>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
-import { useAmocrm } from '~/composables/useAmocrm'
+import { useLeadForm } from '~/composables/useLeadForm'
+import { WHATSAPP_LINK } from '~/constants/contacts'
 import { trackGoal } from '~/utils/analytics'
 
-const { sendForm } = useAmocrm()
+const { sendLead } = useLeadForm()
 
 const isOpen = ref(false)
 
@@ -11,6 +12,7 @@ const name = ref('')
 const phone = ref('')
 const loading = ref(false)
 const success = ref(false)
+const failed = ref(false)
 
 const productTitle = ref('')
 const variantName = ref('')
@@ -33,6 +35,7 @@ function openModal(payload?: {
   name.value = ''
   phone.value = ''
   success.value = false
+  failed.value = false
   loading.value = false
   isOpen.value = true
 }
@@ -75,20 +78,17 @@ async function submitForm() {
     return
 
   loading.value = true
+  failed.value = false
 
   try {
-    const source = typeof window !== 'undefined'
-      ? `${window.location.hostname}${window.location.pathname}-modal`
-      : 'modal'
-
-    await sendForm({
+    await sendLead({
+      form: 'product',
       name: name.value.trim(),
       phone: phone.value,
-      source,
       product_title: productTitle.value,
       variant_name: variantName.value,
       sku: sku.value,
-      quantity: String(quantity.value),
+      quantity: quantity.value,
     })
 
     success.value = true
@@ -99,6 +99,7 @@ async function submitForm() {
   }
   catch (error) {
     console.error(error)
+    failed.value = true
   }
   finally {
     loading.value = false
@@ -259,6 +260,14 @@ defineExpose({
               class="mt-4 rounded-2xl bg-green-500/10 px-4 py-3 text-sm text-green-700"
             >
               Заявка успешно отправлена
+            </div>
+
+            <div
+              v-if="failed"
+              class="mt-4 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-700"
+            >
+              Не удалось отправить заявку. Попробуйте ещё раз или
+              <a :href="WHATSAPP_LINK" target="_blank" rel="noopener" class="font-medium underline underline-offset-4">напишите нам в WhatsApp</a>
             </div>
           </DialogPanel>
         </TransitionChild>

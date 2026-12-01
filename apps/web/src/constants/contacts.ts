@@ -8,9 +8,9 @@ export const WHATSAPP_PHONE = PHONE
 export const WHATSAPP_DIGITS = PHONE_DIGITS
 export const WHATSAPP_LINK = `https://wa.me/${PHONE_DIGITS}`
 
+/** zakaz@ — ящик на своём почтовом сервере (Stalwart), его читают и отвечают из CRM. */
 export const EMAILS = [
-  'Manager@vip-line.kz',
-  'Manager1@vip-line.kz',
+  'zakaz@brillex.kz',
 ]
 
 /** Почта для форм и шапки — первая из списка. */
