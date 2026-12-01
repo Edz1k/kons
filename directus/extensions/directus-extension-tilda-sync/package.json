@@ -1,0 +1,17 @@
+{
+  "name": "directus-extension-tilda-sync",
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Каталог Directus → интернет-магазин Tilda по CommerceML 2 (как обмен с 1С): товары, фото, цены, остатки",
+  "directus:extension": {
+    "type": "hook",
+    "path": "index.js",
+    "source": "index.js",
+    "host": "^11.0.0"
+  },
+  "keywords": [
+    "directus",
+    "directus-extension",
+    "directus-custom-hook"
+  ]
+}
