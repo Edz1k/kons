@@ -7,15 +7,16 @@ import { personName, when } from '~/utils/crm'
 
 /**
  * Сотрудники CRM. Руководитель (администратор Directus) заводит менеджеров и цех:
- * логин превращается в почту login@crm.brillex.kz, роль — «CRM: менеджер» или «CRM: производство».
+ * у сотрудника один аккаунт на его почту: им же он входит на сайт как покупатель (скидку ставит руководитель).
+ * Роль — «CRM: менеджер» (ещё и каталог в админке Directus) или «CRM: производство».
  */
 const session = useSessionStore()
 const crm = useCrmStore()
 const { confirm } = useConfirm()
 
 const ROLES = [
-  { id: ROLE_MANAGER, name: 'Менеджер', hint: 'Свои заявки, сделки, клиенты и оплаты' },
-  { id: ROLE_PRODUCTION, name: 'Производство', hint: 'Только заказы в цеху, без денег' },
+  { id: ROLE_MANAGER, name: 'Менеджер', hint: 'Свои заявки, сделки и клиенты; товары и скидки клиентов в Directus' },
+  { id: ROLE_PRODUCTION, name: 'Производство', hint: 'Только заказы в цеху, без денег. Directus недоступен' },
 ]
 const roleName = (id: string | null) => ROLES.find(r => r.id === id)?.name ?? 'Руководитель'
 
@@ -36,6 +37,7 @@ async function load() {
 }
 onMounted(load)
 
+// старые аккаунты заведены логином (login@crm.brillex.kz) — показываем короткий логин, новые — почтой
 const loginOf = (u: Staff) => u.email?.replace(/@crm\.brillex\.kz$/, '') ?? ''
 
 async function patch(u: Staff, body: Record<string, unknown>, done: string) {
@@ -67,16 +69,48 @@ async function toggle(u: Staff) {
 async function create() {
   formError.value = ''
   const login = form.login.trim().toLowerCase()
-  if (!/^[a-z0-9._-]{3,40}$/.test(login))
-    return (formError.value = 'Логин — латиница, цифры, точка или дефис, от 3 символов')
+  if (login.includes('@') ? !/^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/.test(login) : !/^[a-z0-9._-]{3,40}$/.test(login))
+    return (formError.value = 'Укажите почту сотрудника (или логин латиницей от 3 символов)')
+  const email = loginToEmail(login)
+  const role = ROLES.find(r => r.id === form.role)!
+
+  // уже есть аккаунт на эту почту (обычно — покупатель с сайта): переводим его в сотрудники, второй не создаём
+  const existing = await api<{ id: string, first_name: string | null, last_name: string | null, role: string | null }[]>('/users', {
+    query: { fields: 'id,first_name,last_name,role', filter: JSON.stringify({ email: { _eq: email } }), limit: 1 },
+  }).then(r => r[0] ?? null).catch(() => null)
+
+  if (existing) {
+    if (existing.role === role.id)
+      return (formError.value = 'Этот сотрудник уже есть в списке')
+    if (existing.role !== ROLE_CUSTOMER)
+      return (formError.value = 'На эту почту заведён аккаунт с другими правами — поменяйте его в Directus')
+    const ok = await confirm({
+      title: `${personName(existing)} уже покупатель на сайте`,
+      description: `Сделать его «${role.name}»? Пароль и кабинет покупателя сохранятся, вход в CRM — под тем же паролем.`,
+      action: 'Сделать сотрудником',
+    })
+    if (!ok)
+      return
+    try {
+      await api(`/users/${existing.id}`, { method: 'PATCH', body: { role: role.id, status: 'active' } })
+      toast.success(`${personName(existing)} теперь в CRM`)
+      Object.assign(form, emptyForm())
+      await Promise.all([load(), crm.loadStaff()])
+    }
+    catch (error) {
+      formError.value = (error as Error).message
+    }
+    return
+  }
+
   if (form.password.length < 8)
     return (formError.value = 'Пароль — от 8 символов')
   try {
     await api('/users', {
       method: 'POST',
-      body: { first_name: form.first_name.trim(), last_name: form.last_name.trim() || null, email: loginToEmail(login), password: form.password, role: form.role, status: 'active' },
+      body: { first_name: form.first_name.trim(), last_name: form.last_name.trim() || null, email, password: form.password, role: role.id, status: 'active' },
     })
-    toast.success(`Добавлен. Логин: ${login}`)
+    toast.success(`Добавлен. Вход: ${login}`)
     Object.assign(form, emptyForm())
     await Promise.all([load(), crm.loadStaff()])
   }
@@ -100,7 +134,7 @@ async function create() {
               отключён
             </Badge>
             <small class="block text-xs text-muted-foreground">
-              логин <code class="font-mono">{{ loginOf(u) }}</code> · {{ u.last_access ? `вход ${when(u.last_access)}` : 'ещё не входил' }}
+              вход <code class="font-mono">{{ loginOf(u) }}</code> · {{ u.last_access ? `вход ${when(u.last_access)}` : 'ещё не входил' }}
             </small>
           </div>
           <Button type="button" variant="outline" size="sm" @click="passFor = passFor === u.id ? null : u.id">
@@ -150,12 +184,12 @@ async function create() {
         <Input id="cf-last" v-model="form.last_name" maxlength="60" />
       </div>
       <div class="space-y-1.5">
-        <Label for="cf-login">Логин</Label>
-        <Input id="cf-login" v-model="form.login" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="aigul" required />
+        <Label for="cf-login">Почта</Label>
+        <Input id="cf-login" v-model="form.login" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120" placeholder="aigul@mail.ru" required />
       </div>
       <div class="space-y-1.5">
         <Label for="cf-pass">Пароль</Label>
-        <Input id="cf-pass" v-model="form.password" type="text" maxlength="200" placeholder="от 8 символов" required />
+        <Input id="cf-pass" v-model="form.password" type="text" maxlength="200" placeholder="от 8 символов; не нужен, если уже покупатель" />
       </div>
     </div>
     <p v-if="formError" class="text-sm font-medium text-destructive">

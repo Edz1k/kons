@@ -4,6 +4,7 @@ import { api, login as apiLogin, logout as apiLogout, hasSession } from '~/api/d
 
 export const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
 export const ROLE_PRODUCTION = '3e640e9e-04d1-47ca-80d6-ae7098a048d3' // «CRM: производство»
+export const ROLE_CUSTOMER = '25fecf00-f3cb-41bd-b87d-6acaca8950ef' // «Customer» — покупатель сайта
 export const ROLE_NAME: Record<Role, string> = { head: 'Руководитель', mgr: 'Менеджер', prod: 'Производство' }
 
 export class NoCrmAccess extends Error {}

@@ -19,6 +19,8 @@ export const useCrmStore = defineStore('crm', () => {
   const leads = ref<Lead[]>([])
   const notifications = ref<Notification[]>([])
   const staff = ref<Staff[]>([])
+  /** роли с правами администратора Directus — это руководители CRM */
+  const adminRoles = ref(new Set<string>())
   const loaded = ref(false)
 
   const dealById = computed(() => new Map(deals.value.map(d => [d.id, d])))
@@ -27,8 +29,11 @@ export const useCrmStore = defineStore('crm', () => {
 
   const clientName = (id: number | null | undefined) => (id ? clientById.value.get(id)?.company_name || `Клиент #${id}` : 'Без клиента')
   const staffName = (id: string | null | undefined) => (id ? personName(staffById.value.get(id) ?? null) : '—')
-  /** менеджеры, которым можно назначать сделки и заявки */
-  const managers = computed(() => staff.value.filter(u => u.status === 'active' && u.role !== ROLE_PRODUCTION))
+  /**
+   * Кому можно назначать сделки и заявки: роль «CRM: менеджер» и руководители (администраторы).
+   * Руководитель как администратор видит в /users всех — клиентов сайта, служебные аккаунты, — поэтому фильтр по ролям.
+   */
+  const managers = computed(() => staff.value.filter(u => u.status === 'active' && u.role && (u.role === ROLE_MANAGER || adminRoles.value.has(u.role))))
 
   async function loadDeals() {
     deals.value = await api<Deal[]>('/items/crm_deals', {
@@ -58,7 +63,15 @@ export const useCrmStore = defineStore('crm', () => {
   }
 
   async function loadStaff() {
-    staff.value = await api<Staff[]>('/users', { query: { fields: STAFF_FIELDS, sort: 'first_name', limit: -1 } })
+    const [users, policies] = await Promise.all([
+      api<Staff[]>('/users', { query: { fields: STAFF_FIELDS, sort: 'first_name', limit: -1 } }),
+      // руководителю видны политики; менеджеру — нет, но и пользователей ему права отдают только из CRM и администраторов
+      api<{ roles: { role: string | null }[] }[]>('/policies', { query: { fields: 'roles.role', filter: JSON.stringify({ admin_access: { _eq: true } }), limit: -1 } }).catch(() => null),
+    ])
+    staff.value = users
+    adminRoles.value = new Set(policies
+      ? policies.flatMap(p => p.roles.map(r => r.role)).filter((r): r is string => Boolean(r))
+      : users.map(u => u.role).filter((r): r is string => Boolean(r) && r !== ROLE_MANAGER && r !== ROLE_PRODUCTION))
   }
 
   async function loadAll() {

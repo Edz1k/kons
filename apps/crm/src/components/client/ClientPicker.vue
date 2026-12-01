@@ -52,6 +52,9 @@ async function create() {
     const client = await api<Client>('/items/customer_profiles', {
       method: 'POST',
       body: {
+        // клиент CRM без кабинета на сайте. Явно null: у менеджера есть и политика покупателя сайта,
+        // её пресет подставил бы в user самого менеджера (Directus складывает пресеты всех политик).
+        user: null,
         company_name: form.company_name.trim(),
         contact_name: form.contact_name.trim() || null,
         phone: form.phone.trim() || null,

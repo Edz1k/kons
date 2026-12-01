@@ -8,6 +8,7 @@ export {}
 declare global {
   const EffectScope: typeof import('vue')['EffectScope']
   const NoCrmAccess: typeof import('./stores/session')['NoCrmAccess']
+  const ROLE_CUSTOMER: typeof import('./stores/session')['ROLE_CUSTOMER']
   const ROLE_MANAGER: typeof import('./stores/session')['ROLE_MANAGER']
   const ROLE_NAME: typeof import('./stores/session')['ROLE_NAME']
   const ROLE_PRODUCTION: typeof import('./stores/session')['ROLE_PRODUCTION']
@@ -331,6 +332,7 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly NoCrmAccess: UnwrapRef<typeof import('./stores/session')['NoCrmAccess']>
+    readonly ROLE_CUSTOMER: UnwrapRef<typeof import('./stores/session')['ROLE_CUSTOMER']>
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
     readonly ROLE_PRODUCTION: UnwrapRef<typeof import('./stores/session')['ROLE_PRODUCTION']>
