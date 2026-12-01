@@ -132,6 +132,11 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
 
   filter('customer_profiles.items.create', async (payload, _meta, { accountability, database }) => {
     await checkClientClash(payload, [], accountability, database ?? rootDb)
+    // У сотрудников есть и политика покупателя сайта; её пресет user = $CURRENT_USER привязал бы клиента,
+    // которого сотрудник заводит в CRM, к его собственному аккаунту. Сайт свой профиль создаёт с явным user.
+    // Фильтр срабатывает до пресетов, а значения из запроса пресеты не перекрывают.
+    if (['mgr', 'prod'].includes(roleOf(accountability)) && !('user' in payload))
+      return { ...payload, user: null }
     return payload
   })
   filter('customer_profiles.items.update', async (payload, meta, { accountability, database }) => {
