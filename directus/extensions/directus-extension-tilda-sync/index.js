@@ -82,7 +82,7 @@ async function loadCatalog(db) {
     imagesByVariant.set(i.variant, [...(imagesByVariant.get(i.variant) ?? []), i.file])
 
   const items = products.map((p) => {
-    const vs = variants.filter(v => v.product === p.id)
+    const vs = variants.filter(v => v.product === p.id).map(v => ({ ...v, images: imagesByVariant.get(v.id) ?? [] }))
     const files = [...new Set(vs.flatMap(v => imagesByVariant.get(v.id) ?? []))].slice(0, MAX_IMAGES_PER_PRODUCT)
     return { ...p, variants: vs, images: files }
   })
@@ -93,10 +93,11 @@ async function loadCatalog(db) {
 function buildImportXml({ items, categories }) {
   const groups = categories.map(c => `<Группа>${tag('Ид', `cat-${c.id}`)}${tag('Наименование', c.title)}</Группа>`).join('')
   const goods = items.map((p) => {
-    const skus = [...new Set(p.variants.map(v => v.sku).filter(Boolean))]
+    const skus = [...new Set(p.variants.map(v => v.sku?.trim()).filter(Boolean))]
     return `<Товар>${
       tag('Ид', productCode(p.id))
-    }${tag('Артикул', skus.length === 1 ? skus[0] : p.slug)
+    // у вариантов разные артикулы — у товара артикула нет; пустой тег стирает в Tilda прежнее значение
+    }${skus.length === 1 ? tag('Артикул', skus[0]) : '<Артикул></Артикул>'
     }${tag('Наименование', p.title)
     }<БазоваяЕдиница Код="796" НаименованиеПолное="Штука" МеждународноеСокращение="PCE">шт</БазоваяЕдиница>${
       p.category ? `<Группы>${tag('Ид', `cat-${p.category}`)}</Группы>` : ''
@@ -111,10 +112,12 @@ function buildImportXml({ items, categories }) {
     + '</КоммерческаяИнформация>'
 }
 
-function offer({ id, name, price, quantity, color }) {
+function offer({ id, name, price, quantity, color, sku, image }) {
   return `<Предложение>${
     tag('Ид', id)
+  }${tag('Артикул', sku)
   }${tag('Наименование', name)
+  }${image ? tag('Картинка', imagePath(image)) : ''
   }${color ? `<ХарактеристикиТовара><ХарактеристикаТовара>${tag('Наименование', 'Цвет')}${tag('Значение', color)}</ХарактеристикаТовара></ХарактеристикиТовара>` : ''
   }<Цены><Цена>${tag('Представление', `${price} KZT за шт`)}${tag('ИдТипаЦены', PRICE_TYPE_ID)}${tag('ЦенаЗаЕдиницу', price)}${tag('Валюта', 'KZT')}${tag('Единица', 'шт')}${tag('Коэффициент', 1)}</Цена></Цены>${
     tag('Количество', quantity)
@@ -138,6 +141,9 @@ function buildOffersXml({ items }) {
       price,
       quantity: available(v),
       color: v.color,
+      sku: v.sku?.trim(),
+      // фото варианта: первое фото этого цвета (sendVariantImage — отправляем ли его в этот обмен)
+      image: p.sendVariantImages?.has(v.id) ? v.images[0] : null,
     })).join('')
   }).join('')
 
@@ -236,9 +242,17 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
       const imagesKey = p => p.images.join(',')
       const outgoing = {
         ...catalog,
-        items: catalog.items.map(p => (sentBefore[p.id] === imagesKey(p) ? { ...p, images: [] } : p)),
+        items: catalog.items.map(p => ({
+          ...p,
+          images: sentBefore[p.id] === imagesKey(p) ? [] : p.images,
+          // у варианта своё фото (выбрал «Белый» — видит белый); тоже только новое или изменённое
+          sendVariantImages: new Set(p.variants.filter(v => v.images[0] && sentBefore[`v${v.id}`] !== v.images[0]).map(v => v.id)),
+        })),
       }
-      const images = [...new Set(outgoing.items.flatMap(p => p.images))]
+      const images = [...new Set(outgoing.items.flatMap(p => [
+        ...p.images,
+        ...p.variants.filter(v => p.sendVariantImages.has(v.id)).map(v => v.images[0]),
+      ]))]
       write(`товаров ${catalog.items.length}, разделов ${catalog.categories.length}, новых или изменённых фото ${images.length}`)
 
       const exchange = createExchange({ url, login, password, log: write })
@@ -259,12 +273,15 @@ export default ({ schedule, init, action }, { database, services, getSchema, env
       write(`фото отправлено: ${sent} из ${images.length}`)
 
       await exchange.file('import.xml', Buffer.from(buildImportXml(outgoing), 'utf8'))
-      await exchange.file('offers.xml', Buffer.from(buildOffersXml(catalog), 'utf8'))
+      await exchange.file('offers.xml', Buffer.from(buildOffersXml(outgoing), 'utf8'))
       await exchange.import('import.xml')
       await exchange.import('offers.xml')
 
       // запоминаем, какие фото у каких товаров теперь в Tilda
-      const sentNow = Object.fromEntries(catalog.items.map(p => [p.id, imagesKey(p)]))
+      const sentNow = Object.fromEntries(catalog.items.flatMap(p => [
+        [p.id, imagesKey(p)],
+        ...p.variants.filter(v => v.images[0]).map(v => [`v${v.id}`, v.images[0]]),
+      ]))
       await database('tilda_sync_settings').where({ id: 1 }).update({ sent_images: JSON.stringify(sentNow) })
 
       const summary = `Выгружено ${catalog.items.length} товаров и ${sent} фото за ${Math.round((Date.now() - started) / 1000)} с`
