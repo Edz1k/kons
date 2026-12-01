@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Deal } from '~/types/crm'
-import { Camera, CheckCircle2, Play } from '@lucide/vue'
+import { Camera, CheckCircle2, Package, Play } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { accessToken, assetUrl } from '~/api/directus'
-import { n, num, PR_STATES, units, when } from '~/utils/crm'
+import { n, num, PR_STATES, units, warehouseState, when } from '~/utils/crm'
 
 /**
  * Цех: «Взять в работу» и «Готово» (сколько сделано по каждой позиции, комментарий, фото).
@@ -74,6 +74,12 @@ async function confirmReady() {
       <Badge v-else variant="secondary">
         {{ deal.no_print ? 'Без нанесения' : 'Не в цеху' }}
       </Badge>
+    </div>
+
+    <div v-if="warehouseState(deal)" class="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold" :class="[warehouseState(deal)!.cls]">
+      <Package class="size-4 shrink-0" />
+      <span class="flex-1">{{ warehouseState(deal)!.name }}</span>
+      <small v-if="deal.warehouse_request?.completed_at" class="font-normal">{{ when(deal.warehouse_request.completed_at) }}</small>
     </div>
 
     <dl class="grid grid-cols-2 gap-2 text-sm">

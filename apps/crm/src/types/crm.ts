@@ -92,13 +92,20 @@ export interface Deal {
   pr_quantities: number[] | null
   pr_note: string | null
   pr_photo: string | null
-  warehouse_request: number | null
+  /** заявка складу на выдачу (создаётся сама, когда сделка уходит в производство) */
+  warehouse_request: WarehouseRequestRef | null
   date_created: string
   date_updated: string | null
   /** у цеха и менеджера — с сервера; у цеха без цен */
   items: DealItem[]
   /** у цеха не приходят */
   payments?: Payment[]
+}
+
+export interface WarehouseRequestRef {
+  id: number
+  status: 'new' | 'done' | 'cancelled'
+  completed_at: string | null
 }
 
 export interface Lead {

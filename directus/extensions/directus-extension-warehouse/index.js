@@ -260,6 +260,15 @@ export default {
         }
 
         await trx('wh_requests').where({ id: requestId }).update({ status: 'done', completed_at: new Date(), completed_by: user })
+
+        // заявка из CRM: в историю сделки и уведомление менеджеру — цех может брать заказ
+        const deals = await trx('crm_deals').where({ warehouse_request: requestId }).select('id', 'number', 'manager')
+        const units = lines.reduce((a, l) => a + l.quantity, 0)
+        for (const deal of deals) {
+          await trx('crm_deal_log').insert({ deal: deal.id, text: `Склад выдал товар: ${lines.length} поз., ${units} шт`, user_created: user })
+          if (deal.manager)
+            await trx('crm_notifications').insert({ recipient: deal.manager, deal: deal.id, kind: 'system', text: `№${deal.number}: склад выдал товар в цех (${units} шт)` })
+        }
         return { request: requestId, deal_ref: request.deal_ref, balances }
       })
     }))

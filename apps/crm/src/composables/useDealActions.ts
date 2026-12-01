@@ -26,8 +26,13 @@ export function useDealActions() {
     }
   }
 
-  const patchDeal = (id: number, data: Partial<Deal>, success?: string) =>
-    run(id, () => api(`/items/crm_deals/${id}`, { method: 'PATCH', body: data }), success)
+  async function patchDeal(id: number, data: Partial<Deal>, success?: string) {
+    const result = await run(id, () => api(`/items/crm_deals/${id}`, { method: 'PATCH', body: data }), success)
+    // смена стадии запускает на сервере заявку складу и запись в историю — они дописываются чуть позже ответа
+    if (result !== null && 'stage' in data)
+      setTimeout(() => crm.refreshDeal(id), 1500)
+    return result
+  }
 
   async function createDeal(data: Partial<Deal>) {
     try {

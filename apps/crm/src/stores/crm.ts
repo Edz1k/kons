@@ -6,6 +6,8 @@ import { balance, personName } from '~/utils/crm'
 
 const CLIENT_FIELDS = 'id,user,company_name,contact_name,phone,instagram,email,manager,discount_percent,price_group,crm_note,date_created'
 const STAFF_FIELDS = 'id,first_name,last_name,role,status'
+/** заявка складу: выдал ли склад товар в цех */
+const WAREHOUSE_FIELDS = 'warehouse_request.id,warehouse_request.status,warehouse_request.completed_at'
 
 /**
  * Данные CRM на сессию. Источник правды — Directus: права там же решают, кто что видит
@@ -38,7 +40,7 @@ export const useCrmStore = defineStore('crm', () => {
   async function loadDeals() {
     deals.value = await api<Deal[]>('/items/crm_deals', {
       // цеху поля денег запрещены правами: '*' вернёт только разрешённое, а payments он не просит
-      query: { fields: session.isProd ? '*,items.*' : '*,items.*,payments.*', sort: '-number', limit: -1, deep: JSON.stringify({ items: { _sort: ['sort', 'id'] } }) },
+      query: { fields: `${session.isProd ? '*,items.*' : '*,items.*,payments.*'},${WAREHOUSE_FIELDS}`, sort: '-number', limit: -1, deep: JSON.stringify({ items: { _sort: ['sort', 'id'] } }) },
     })
   }
 
@@ -87,7 +89,7 @@ export const useCrmStore = defineStore('crm', () => {
   /** Перечитать одну сделку (после правки) и подменить в списке. */
   async function refreshDeal(id: number) {
     const fresh = await api<Deal[]>('/items/crm_deals', {
-      query: { fields: session.isProd ? '*,items.*' : '*,items.*,payments.*', filter: JSON.stringify({ id: { _eq: id } }), limit: 1, deep: JSON.stringify({ items: { _sort: ['sort', 'id'] } }) },
+      query: { fields: `${session.isProd ? '*,items.*' : '*,items.*,payments.*'},${WAREHOUSE_FIELDS}`, filter: JSON.stringify({ id: { _eq: id } }), limit: 1, deep: JSON.stringify({ items: { _sort: ['sort', 'id'] } }) },
     }).then(r => r[0]).catch(() => null)
     const i = deals.value.findIndex(d => d.id === id)
     if (!fresh) {

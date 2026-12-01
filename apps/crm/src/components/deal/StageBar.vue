@@ -2,49 +2,17 @@
 import type { Deal, Stage } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
 import { Check } from '@lucide/vue'
-import { toast } from 'vue-sonner'
-import { balance, money, STAGES } from '~/utils/crm'
+import { STAGES } from '~/utils/crm'
 
 /** Стадии сделки. Подсказывает, почему стадия недоступна; «Отказ» — отдельной кнопкой с причиной. */
 const props = defineProps<{ deal: Deal }>()
 const emit = defineEmits<{ lost: [] }>()
 
-const { patchDeal } = useDealActions()
-const { confirm } = useConfirm()
+const { blocked: blockedFor, changeStage } = useStageChange()
 
 const current = computed(() => STAGES.findIndex(s => s.id === props.deal.stage))
-
-function blocked(id: Stage): string | null {
-  const d = props.deal
-  if (id === d.stage)
-    return null
-  if (id === 'prod' && d.no_print)
-    return 'Заказ без нанесения в цех не идёт'
-  if (['ready', 'done'].includes(id) && !d.no_print && d.pr_state !== 'done')
-    return 'Готовность заказа подтверждает производство'
-  return null
-}
-
-async function choose(id: Stage) {
-  const d = props.deal
-  if (id === d.stage)
-    return
-  const reason = blocked(id)
-  if (reason) {
-    toast.info(reason)
-    return
-  }
-  if (id === 'done' && balance(d) > 0) {
-    const ok = await confirm({
-      title: 'Закрыть с долгом?',
-      description: `Клиент не доплатил ${money(balance(d))}. Сделка останется в «Долгах».`,
-      action: 'Закрыть с долгом',
-    })
-    if (!ok)
-      return
-  }
-  await patchDeal(d.id, { stage: id })
-}
+const blocked = (id: Stage) => blockedFor(props.deal, id)
+const choose = (id: Stage) => changeStage(props.deal, id, () => emit('lost'))
 </script>
 
 <template>

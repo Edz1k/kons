@@ -100,6 +100,75 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
       throw await forbidden(`Клиент «${c.company_name ?? clientId}» закреплён за другим менеджером. Передать клиента может руководитель`)
   }
 
+  // ── склад: сделка в производстве → заявка на выдачу ────────────────────
+  /**
+   * Пока сделка в «Производстве», у склада висит заявка «ждёт выдачи» с позициями сделки, привязанными
+   * к складу (вариант товара). Позиции без привязки — в комментарии заявки, чтобы кладовщик их видел.
+   * Позиции поменяли — невыданная заявка обновляется; выданную не трогаем.
+   */
+  async function syncWarehouseRequest(db, dealId, user) {
+    const deal = await db('crm_deals').where({ id: dealId }).first()
+    if (!deal || deal.stage !== 'prod' || deal.no_print)
+      return
+    const current = deal.warehouse_request ? await db('wh_requests').where({ id: deal.warehouse_request }).first() : null
+    if (current && current.status === 'done')
+      return
+
+    const items = await db('crm_deal_items').where({ deal: dealId }).orderBy(['sort', 'id'])
+    const byVariant = new Map()
+    for (const i of items) {
+      const q = Math.round(Number(i.quantity) || 0)
+      if (i.variant && q > 0)
+        byVariant.set(i.variant, (byVariant.get(i.variant) ?? 0) + q)
+    }
+    const free = items.filter(i => !i.variant && (i.name || '').trim()).map(i => `${i.name.trim()} — ${Math.round(Number(i.quantity) || 0)} шт`)
+
+    if (!byVariant.size) {
+      if (current?.status === 'new') {
+        await db('wh_requests').where({ id: current.id }).update({ status: 'cancelled' })
+        await log(db, dealId, 'Заявка складу отменена: в сделке нет товаров со склада', user)
+      }
+      return
+    }
+
+    const client = deal.client ? await db('customer_profiles').where({ id: deal.client }).first('company_name') : null
+    const header = {
+      deal_ref: `CRM №${deal.number}`,
+      client_name: client?.company_name ?? null,
+      manager_name: deal.manager ? await userName(db, deal.manager) : null,
+      note: [
+        deal.title,
+        deal.deadline ? `Срок: ${new Date(deal.deadline).toLocaleDateString('ru-RU')}` : null,
+        free.length ? `Не со склада: ${free.join('; ')}` : null,
+      ].filter(Boolean).join('\n') || null,
+    }
+    const lines = [...byVariant].map(([variant, quantity]) => ({ variant, quantity }))
+
+    if (current?.status === 'new') {
+      await db('wh_requests').where({ id: current.id }).update(header)
+      await db('wh_request_lines').where({ request: current.id }).delete()
+      await db('wh_request_lines').insert(lines.map(l => ({ ...l, request: current.id })))
+      return
+    }
+    const [created] = await db('wh_requests').insert({ ...header, status: 'new' }).returning('id')
+    const requestId = created?.id ?? created
+    await db('wh_request_lines').insert(lines.map(l => ({ ...l, request: requestId })))
+    await db('crm_deals').where({ id: dealId }).update({ warehouse_request: requestId })
+    await log(db, dealId, `Заявка складу на выдачу: ${lines.length} поз., ${lines.reduce((a, l) => a + l.quantity, 0)} шт`, user)
+  }
+
+  /** Сделку вернули из производства или отказ — невыданная заявка складу больше не нужна. */
+  async function cancelWarehouseRequest(db, dealId, user) {
+    const deal = await db('crm_deals').where({ id: dealId }).first('warehouse_request')
+    if (!deal?.warehouse_request)
+      return
+    const cancelled = await db('wh_requests').where({ id: deal.warehouse_request, status: 'new' }).update({ status: 'cancelled' })
+    if (cancelled) {
+      await db('crm_deals').where({ id: dealId }).update({ warehouse_request: null })
+      await log(db, dealId, 'Заявка складу отменена', user)
+    }
+  }
+
   async function assertOwnDeal(db, dealId, user, role) {
     if (role === 'head' || role === null)
       return
@@ -172,6 +241,8 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
     // ничейный клиент закрепляется за менеджером сделки
     if (deal.client && deal.manager)
       await db('customer_profiles').where({ id: deal.client }).whereNull('manager').update({ manager: deal.manager })
+    if (deal.stage === 'prod')
+      await syncWarehouseRequest(db, key, user)
   })
 
   filter('crm_deals.items.update', async (payload, meta, { accountability, database }) => {
@@ -252,6 +323,14 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
       for (const text of notes)
         await log(db, id, text, user)
 
+      // склад: в производство — заявка на выдачу; вернули назад или отказ — невыданную отменяем
+      if (payload.stage && payload.stage !== old.stage) {
+        if (deal.stage === 'prod')
+          await syncWarehouseRequest(db, id, user)
+        else if (['new', 'calc', 'mock', 'pay', 'lost'].includes(deal.stage))
+          await cancelWarehouseRequest(db, id, user)
+      }
+
       if (deal.client && deal.manager)
         await db('customer_profiles').where({ id: deal.client }).whereNull('manager').update({ manager: deal.manager })
     }
@@ -267,6 +346,34 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
       return payload
     })
   }
+
+  // позиции сделки в производстве поменяли — обновляем невыданную заявку складу
+  const dealsOfDeletedItems = new Map()
+  filter('crm_deal_items.items.delete', async (keys, _meta, { database }) => {
+    const rows = await (database ?? rootDb)('crm_deal_items').whereIn('id', keys).select('id', 'deal')
+    for (const r of rows)
+      dealsOfDeletedItems.set(r.id, r.deal)
+    return keys
+  })
+  async function syncItemsDeals(db, dealIds, user) {
+    for (const dealId of new Set(dealIds.filter(Boolean)))
+      await syncWarehouseRequest(db, dealId, user)
+  }
+  action('crm_deal_items.items.create', async ({ key }, { database, accountability }) => {
+    const db = database ?? rootDb
+    const item = await db('crm_deal_items').where({ id: key }).first('deal')
+    await syncItemsDeals(db, [item?.deal], accountability?.user)
+  })
+  action('crm_deal_items.items.update', async ({ keys }, { database, accountability }) => {
+    const db = database ?? rootDb
+    const rows = await db('crm_deal_items').whereIn('id', keys).select('deal')
+    await syncItemsDeals(db, rows.map(r => r.deal), accountability?.user)
+  })
+  action('crm_deal_items.items.delete', async ({ keys }, { database, accountability }) => {
+    const dealIds = keys.map(k => dealsOfDeletedItems.get(Number(k)) ?? dealsOfDeletedItems.get(k))
+    keys.forEach(k => dealsOfDeletedItems.delete(Number(k)))
+    await syncItemsDeals(database ?? rootDb, dealIds, accountability?.user)
+  })
 
   action('crm_payments.items.create', async ({ key }, { database, accountability }) => {
     const db = database ?? rootDb

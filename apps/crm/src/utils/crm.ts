@@ -24,6 +24,15 @@ export const PR_STATES: Record<PrState, { name: string, cls: string }> = {
   work: { name: 'В цеху', cls: 'bg-primary/10 text-primary' },
   done: { name: 'Готов', cls: 'bg-success/10 text-success' },
 }
+/** Заявка складу по сделке: что показать цеху и менеджеру */
+export function warehouseState(d: Pick<Deal, 'warehouse_request'>): { name: string, cls: string } | null {
+  const r = d.warehouse_request
+  if (!r || r.status === 'cancelled')
+    return null
+  return r.status === 'done'
+    ? { name: 'Склад выдал', cls: 'bg-success/10 text-success' }
+    : { name: 'Ждёт выдачи со склада', cls: 'bg-warning/10 text-warning' }
+}
 export const TECHNIQUES = ['Шелкография', 'Лазерная гравировка', 'Механическая гравировка', 'UV-печать', 'DTF', 'UV-DTF', 'Тиснение', 'Вышивка', 'Сублимация', 'Термотрансфер']
 export const LOST_REASONS = ['Дорого', 'Не успеваем по срокам', 'Ушли к другому подрядчику', 'Не устроил макет или качество', 'Передумали', 'Другое']
 

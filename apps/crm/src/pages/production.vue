@@ -2,7 +2,7 @@
 import type { Deal } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
 import { CalendarDays, Factory } from '@lucide/vue'
-import { fdate, isLate, num, units, when } from '~/utils/crm'
+import { fdate, isLate, num, units, warehouseState, when } from '~/utils/crm'
 
 /**
  * Производство. Очередь цеха: «Ждут запуска» → «В работе» → «Готовы» (за 7 дней).
@@ -50,6 +50,7 @@ const groups = computed(() => [
               </template>
             </li>
           </ul>
+          <span v-if="warehouseState(d) && g.id !== 'done'" class="mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="[warehouseState(d)!.cls]">{{ warehouseState(d)!.name }}</span>
           <small v-if="g.id === 'work' && d.pr_started_at" class="mt-2 block text-xs text-primary">в работе с {{ when(d.pr_started_at) }}</small>
           <small v-if="g.id === 'done'" class="mt-2 block text-xs text-success">готов {{ when(d.pr_finished_at) }}</small>
         </RouterLink>

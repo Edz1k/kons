@@ -260,6 +260,7 @@ declare global {
   const useSorted: typeof import('@vueuse/core')['useSorted']
   const useSpeechRecognition: typeof import('@vueuse/core')['useSpeechRecognition']
   const useSpeechSynthesis: typeof import('@vueuse/core')['useSpeechSynthesis']
+  const useStageChange: typeof import('./composables/useStageChange')['useStageChange']
   const useStepper: typeof import('@vueuse/core')['useStepper']
   const useStorage: typeof import('@vueuse/core')['useStorage']
   const useStorageAsync: typeof import('@vueuse/core')['useStorageAsync']
@@ -332,7 +333,6 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly NoCrmAccess: UnwrapRef<typeof import('./stores/session')['NoCrmAccess']>
-    readonly ROLE_CUSTOMER: UnwrapRef<typeof import('./stores/session')['ROLE_CUSTOMER']>
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
     readonly ROLE_PRODUCTION: UnwrapRef<typeof import('./stores/session')['ROLE_PRODUCTION']>
