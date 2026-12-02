@@ -9,6 +9,7 @@ import { accessToken, api, API_BASE } from '~/api/directus'
 
 export function useDealActions() {
   const crm = useCrmStore()
+  const session = useSessionStore()
 
   async function run<T>(dealId: number, request: () => Promise<T>, success?: string) {
     try {
@@ -35,8 +36,13 @@ export function useDealActions() {
   }
 
   async function createDeal(data: Partial<Deal>) {
+    // поле «менеджер» пишет только руководитель; сделку менеджера сервер сам закрепляет за ним (пресет $CURRENT_USER),
+    // а лишнее поле в запросе Directus отклоняет целиком («Нет доступа»)
+    const { manager, ...rest } = data
+    const body = session.isHead ? data : rest
+    void manager
     try {
-      const deal = await api<{ id: number }>('/items/crm_deals', { method: 'POST', body: data, query: { fields: 'id' } })
+      const deal = await api<{ id: number }>('/items/crm_deals', { method: 'POST', body, query: { fields: 'id' } })
       await crm.refreshDeal(deal.id)
       return deal.id
     }
