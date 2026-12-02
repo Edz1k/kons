@@ -28,11 +28,11 @@ X-Robots-Tag = "noindex, nofollow"
 X-Frame-Options = "DENY"
 X-Content-Type-Options = "nosniff"
 Referrer-Policy = "same-origin"
-# камера — сфотографировать готовый заказ в цеху
-Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+# камера — сфотографировать готовый заказ в цеху; микрофон и буфер обмена — окну чатов Wazzup (голосовые, копирование)
+Permissions-Policy = "camera=(self), microphone=(self \"https://app.wazzup24.com\" \"https://*.wazzup24.com\"), clipboard-write=(self \"https://app.wazzup24.com\" \"https://*.wazzup24.com\"), geolocation=()"
 Strict-Transport-Security = "max-age=31536000"
-# скрипты и стили только свои; запросы — только в Directus
-Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cms.brillex.kz; font-src 'self'; connect-src 'self' https://cms.brillex.kz wss://cms.brillex.kz; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+# скрипты и стили только свои; запросы — только в Directus; встроенное окно — только чаты Wazzup
+Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cms.brillex.kz; font-src 'self'; connect-src 'self' https://cms.brillex.kz wss://cms.brillex.kz; media-src 'self' blob:; frame-src https://app.wazzup24.com https://*.wazzup24.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 
 # service worker и манифест не кэшируем: иначе телефоны не увидят новую версию
 [[headers]]
