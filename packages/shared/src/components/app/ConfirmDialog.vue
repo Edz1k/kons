@@ -13,10 +13,19 @@ import { buttonVariants } from '@brillex/shared/components/ui/button'
 import { useConfirm } from '@brillex/shared/composables/useConfirm'
 
 const { state, answer } = useConfirm()
+
+/**
+ * Кнопки окна сами закрывают его, и закрытие приходит раньше их @click.
+ * Поэтому «закрыли» (Esc, клик мимо) считаем отменой только после того, как кнопка успела ответить.
+ */
+function onOpenChange(open: boolean) {
+  if (!open)
+    setTimeout(() => answer(false))
+}
 </script>
 
 <template>
-  <AlertDialog :open="state.open" @update:open="open => !open && answer(false)">
+  <AlertDialog :open="state.open" @update:open="onOpenChange">
     <AlertDialogContent>
       <AlertDialogHeader>
         <AlertDialogTitle>{{ state.title }}</AlertDialogTitle>
