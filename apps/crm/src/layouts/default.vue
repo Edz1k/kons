@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import ProfileDialog from '@brillex/shared/components/app/ProfileDialog.vue'
-import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MoreHorizontal, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
+import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
 import { api } from '~/api/directus'
 import { initials, when } from '~/utils/crm'
 
@@ -29,6 +29,7 @@ const MAIN: NavItem[] = [
   { to: '/debts', title: 'Долги', icon: Wallet },
 ]
 const MORE: NavItem[] = [
+  { to: '/chats', title: 'Чаты', icon: MessageCircle },
   { to: '/clients', title: 'Клиенты', icon: UsersRound },
   { to: '/stats', title: 'Сводка', icon: BarChart3, head: true },
   { to: '/staff', title: 'Сотрудники', icon: Users, head: true },

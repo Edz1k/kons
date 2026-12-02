@@ -50,5 +50,6 @@ declare module 'vue' {
     StageBar: typeof import('./components/deal/StageBar.vue')['default']
     Textarea: typeof import('@brillex/shared/components/ui/textarea/Textarea.vue')['default']
     Toaster: typeof import('@brillex/shared/components/ui/sonner/Sonner.vue')['default']
+    WhatsappButton: typeof import('./components/WhatsappButton.vue')['default']
   }
 }

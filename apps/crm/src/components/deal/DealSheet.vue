@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Client, Deal, Mockup, Source } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, CalendarDays, Mail, Megaphone, MessageCircle, PenSquare, Phone, Trash2, UserRound } from '@lucide/vue'
-import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource, whatsappHref } from '~/utils/crm'
+import { AlertTriangle, CalendarDays, Mail, Megaphone, PenSquare, Phone, Trash2, UserRound } from '@lucide/vue'
+import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource } from '~/utils/crm'
 import { mailDate } from '~/utils/mail'
 
 /**
@@ -69,7 +69,6 @@ function save<K extends keyof Deal>(key: K, value: Deal[K]) {
 
 const pickClient = (c: Client) => save('client', c.id)
 const tel = computed(() => phoneHref(client.value?.phone))
-const wa = computed(() => whatsappHref(client.value?.phone))
 /** переписка по почте: привязанная к сделке и все письма её клиента */
 const threads = computed(() => deal.value
   ? crm.mailThreads.filter(t => t.deal === deal.value!.id || (deal.value!.client && t.client === deal.value!.client)).slice(0, 6)
@@ -153,9 +152,7 @@ const visit = computed(() => {
                 <Button v-if="tel" as="a" :href="tel" variant="outline" size="icon" class="rounded-full" aria-label="Позвонить">
                   <Phone />
                 </Button>
-                <Button v-if="wa" as="a" :href="wa" target="_blank" rel="noopener" variant="outline" size="icon" class="rounded-full text-success" aria-label="WhatsApp">
-                  <MessageCircle />
-                </Button>
+                <WhatsappButton :client="deal.client" :phone="client?.phone" />
               </div>
               <p v-if="client?.crm_note" class="mt-2 rounded-xl bg-muted p-2.5 text-xs">
                 {{ client.crm_note }}

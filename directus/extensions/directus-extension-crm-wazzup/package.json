@@ -1,0 +1,13 @@
+{
+  "name": "directus-extension-crm-wazzup",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM: WhatsApp через Wazzup — окно чатов в CRM, сотрудники и клиенты в Wazzup",
+  "directus:extension": {
+    "type": "endpoint",
+    "path": "index.js",
+    "source": "index.js",
+    "host": "^11.0.0"
+  }
+}

@@ -1,0 +1,205 @@
+/**
+ * CRM: WhatsApp и другие мессенджеры через Wazzup (API v3, https://wazzup24.ru/help/api-ru/).
+ *
+ *   GET  /crm-wazzup/status           подключён ли Wazzup и какие каналы (номера) в нём
+ *   POST /crm-wazzup/iframe           ссылка на окно чатов Wazzup { client? } — без client все чаты сотрудника,
+ *                                     с client — только переписка с этим клиентом
+ *   GET  /crm-wazzup/unanswered       сколько чатов сотрудника ждут ответа
+ *   POST /crm-wazzup/sync             (руководитель) передать в Wazzup всех сотрудников и клиентов с телефоном
+ *
+ * Сотрудник CRM = пользователь Wazzup с тем же id (uuid Directus). Клиент = контакт Wazzup «client-<id>»,
+ * ответственный — его менеджер в CRM: тогда чат клиента в Wazzup видит его менеджер.
+ * Перед тем как открыть окно, сотрудника и клиента передаём в Wazzup заново — так данные не расходятся.
+ *
+ * Ключ API — в окружении Directus: WAZZUP_API_KEY (Wazzup → «Интеграция с CRM» → API).
+ * Ссылка на карточку клиента в контакте Wazzup — CRM_PUBLIC_URL (по умолчанию https://crm.brillex.kz).
+ */
+import process from 'node:process'
+
+const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
+const API = 'https://api.wazzup24.com/v3'
+const BATCH = 100 // Wazzup принимает не больше 100 пользователей/контактов за запрос
+
+const digits = s => String(s ?? '').replace(/\D/g, '')
+
+/** Телефоны клиента → номера WhatsApp для Wazzup: только цифры, с кодом страны (8701… → 7701…, 701… → 7701…). */
+function whatsappIds(phone) {
+  const ids = String(phone ?? '').split(/[,;]/).map((p) => {
+    let d = digits(p)
+    if (d.length === 11 && d[0] === '8')
+      d = `7${d.slice(1)}`
+    if (d.length === 10)
+      d = `7${d}`
+    return d.length >= 11 && d.length <= 15 ? d : ''
+  })
+  return [...new Set(ids.filter(Boolean))]
+}
+
+const personName = u => [u?.first_name, u?.last_name].filter(Boolean).join(' ').trim() || u?.email || 'Сотрудник'
+const clientName = c => String(c?.company_name || c?.contact_name || `Клиент ${c?.id}`).slice(0, 200)
+
+class WazzupError extends Error {
+  constructor(message, status = 502) {
+    super(message)
+    this.status = status
+  }
+}
+
+export default {
+  id: 'crm-wazzup',
+  handler: (router, { services, database, getSchema, logger }) => {
+    const key = () => process.env.WAZZUP_API_KEY?.trim() || ''
+    const crmUrl = (process.env.CRM_PUBLIC_URL ?? 'https://crm.brillex.kz').replace(/\/+$/, '')
+
+    async function wazzup(method, path, body) {
+      if (!key())
+        throw new WazzupError('Wazzup не подключён: нет ключа API на сервере', 503)
+      const response = await fetch(`${API}${path}`, {
+        method,
+        headers: { 'Authorization': `Bearer ${key()}`, 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
+      }).catch((error) => {
+        throw new WazzupError(`Wazzup не отвечает: ${error.message}`)
+      })
+      const text = await response.text()
+      let data = null
+      try {
+        data = text ? JSON.parse(text) : null
+      }
+      catch {}
+      if (!response.ok || data?.error) {
+        const code = data?.error?.code ?? data?.error ?? data?.description ?? `HTTP ${response.status}`
+        logger.warn(`[crm-wazzup] ${method} ${path}: ${response.status} ${text.slice(0, 500)}`)
+        throw new WazzupError(response.status === 401 || response.status === 403
+          ? 'Wazzup не принял ключ API — проверьте WAZZUP_API_KEY'
+          : `Wazzup: ${typeof code === 'string' ? code : JSON.stringify(code)}`)
+      }
+      return data
+    }
+
+    const inBatches = async (path, rows) => {
+      for (let i = 0; i < rows.length; i += BATCH)
+        await wazzup('POST', path, rows.slice(i, i + BATCH))
+    }
+
+    /** Сотрудники CRM: менеджеры и администраторы, активные. */
+    async function staff(ids) {
+      return database('directus_users as u')
+        .where('u.status', 'active')
+        .where(q => q
+          .where('u.role', ROLE_MANAGER)
+          .orWhereExists(function () {
+            this.select(1).from('directus_access as a').join('directus_policies as p', 'p.id', 'a.policy').where('p.admin_access', true).where(w => w.whereColumn('a.user', 'u.id').orWhereColumn('a.role', 'u.role'))
+          }))
+        .modify(q => ids && q.whereIn('u.id', ids))
+        .select('u.id', 'u.first_name', 'u.last_name', 'u.email')
+    }
+
+    const userRow = u => ({ id: String(u.id), name: personName(u).slice(0, 150) })
+
+    function contactRow(client, fallbackManager) {
+      const chats = whatsappIds(client.phone)
+      if (!chats.length)
+        return null
+      return {
+        id: `client-${client.id}`,
+        responsibleUserId: String(client.manager || fallbackManager),
+        name: clientName(client),
+        contactData: chats.map(chatId => ({ chatType: 'whatsapp', chatId })),
+        uri: `${crmUrl}/clients?client=${client.id}`,
+      }
+    }
+
+    const fail = (res, status, message) => res.status(status).json({ errors: [{ message }] })
+    const allowed = acc => Boolean(acc?.user && (acc.admin || acc.role === ROLE_MANAGER || acc.roles?.includes?.(ROLE_MANAGER)))
+
+    const route = fn => async (req, res) => {
+      if (!allowed(req.accountability))
+        return fail(res, 403, 'Чаты доступны руководителю и менеджерам CRM')
+      try {
+        await fn(req, res)
+      }
+      catch (error) {
+        const status = error?.status ?? (error?.name === 'ForbiddenError' || error?.code === 'FORBIDDEN' ? 403 : 500)
+        if (status >= 500 && !(error instanceof WazzupError))
+          logger.error(error, `[crm-wazzup] ${req.method} ${req.path}`)
+        if (!res.headersSent)
+          fail(res, status, status === 403 && !(error instanceof WazzupError) ? 'Нет доступа к этому клиенту' : error?.message ?? 'Ошибка Wazzup')
+      }
+    }
+
+    router.get('/status', route(async (_req, res) => {
+      if (!key())
+        return res.json({ data: { configured: false, channels: [] } })
+      const channels = await wazzup('GET', '/channels')
+      res.json({
+        data: {
+          configured: true,
+          channels: (channels ?? []).map(c => ({ channelId: c.channelId, transport: c.transport, plainId: c.plainId, state: c.state })),
+        },
+      })
+    }))
+
+    router.post('/iframe', route(async (req, res) => {
+      const me = req.accountability.user
+      const clientId = req.body?.client ? Number(req.body.client) : null
+      let client = null
+      if (clientId) {
+        // права Directus: менеджер видит только тех клиентов, что ему положено
+        const schema = await getSchema()
+        client = await new services.ItemsService('customer_profiles', { schema, accountability: req.accountability, knex: database })
+          .readOne(clientId, { fields: ['id', 'company_name', 'contact_name', 'phone', 'manager'] })
+        if (!whatsappIds(client.phone).length)
+          return fail(res, 400, 'У клиента нет телефона для WhatsApp')
+      }
+
+      // сотрудник и (если есть) менеджер клиента должны быть в Wazzup до контакта и окна
+      const people = await staff([...new Set([me, client?.manager].filter(Boolean))])
+      if (!people.some(u => u.id === me)) {
+        const self = await database('directus_users').where({ id: me }).first('id', 'first_name', 'last_name', 'email')
+        people.push(self)
+      }
+      await wazzup('POST', '/users', people.map(userRow))
+
+      const body = { user: userRow(people.find(u => u.id === me)), scope: 'global' }
+      if (client) {
+        await wazzup('POST', '/contacts', [contactRow(client, me)])
+        const chats = whatsappIds(client.phone)
+        Object.assign(body, {
+          scope: 'card',
+          filter: chats.map(chatId => ({ chatType: 'whatsapp', chatId, name: clientName(client) })),
+          activeChat: { chatType: 'whatsapp', chatId: chats[0] },
+        })
+      }
+      const data = await wazzup('POST', '/iframe', body)
+      if (!data?.url)
+        throw new WazzupError('Wazzup не вернул ссылку на окно чатов')
+      res.json({ data: { url: data.url } })
+    }))
+
+    router.get('/unanswered', route(async (req, res) => {
+      if (!key())
+        return res.json({ data: { count: 0 } })
+      const data = await wazzup('GET', `/unanswered/${encodeURIComponent(req.accountability.user)}`).catch(() => null)
+      res.json({ data: { count: Number(data?.counterV2) || 0 } })
+    }))
+
+    router.post('/sync', route(async (req, res) => {
+      if (!req.accountability.admin)
+        return fail(res, 403, 'Передать всех в Wazzup может руководитель')
+      const people = await staff()
+      await inBatches('/users', people.map(userRow))
+      const known = new Set(people.map(u => u.id))
+      const fallback = req.accountability.user
+      const clients = await database('customer_profiles').whereNotNull('phone').select('id', 'company_name', 'contact_name', 'phone', 'manager')
+      // клиент закреплён за уволенным/удалённым сотрудником — пусть его видит тот, кто запустил передачу
+      const rows = clients.map(c => contactRow(known.has(c.manager) ? c : { ...c, manager: null }, fallback)).filter(Boolean)
+      await inBatches('/contacts', rows)
+      logger.info(`[crm-wazzup] передано: сотрудников ${people.length}, клиентов ${rows.length}`)
+      res.json({ data: { users: people.length, contacts: rows.length } })
+    }))
+
+    logger.info(`[crm-wazzup] Wazzup ${key() ? 'подключён' : 'не подключён: нет WAZZUP_API_KEY'}`)
+  },
+}

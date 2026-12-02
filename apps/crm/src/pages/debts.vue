@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { MessageCircle, Wallet } from '@lucide/vue'
-import { balance, fdate, money, paidPercent, plural, STAGE_NAME, total, whatsappHref } from '~/utils/crm'
+import { Wallet } from '@lucide/vue'
+import { balance, fdate, money, paidPercent, plural, STAGE_NAME, total } from '~/utils/crm'
 
 /** Долги: заказы в отгрузке или закрытые, где клиент не доплатил. Сверху — самые большие. */
 const route = useRoute()
@@ -9,7 +9,6 @@ const session = useSessionStore()
 
 const list = computed(() => [...crm.debtors].sort((a, b) => balance(b) - balance(a)))
 const sum = computed(() => list.value.reduce((a, d) => a + balance(d), 0))
-const wa = (clientId: number | null) => whatsappHref(clientId ? crm.clientById.get(clientId)?.phone : null)
 </script>
 
 <template>
@@ -39,9 +38,7 @@ const wa = (clientId: number | null) => whatsappHref(clientId ? crm.clientById.g
         </div>
         <b class="mt-1 block text-primary tabular-nums">{{ money(balance(d)) }}</b>
       </RouterLink>
-      <Button v-if="wa(d.client)" as="a" :href="wa(d.client)" target="_blank" rel="noopener" variant="outline" size="icon" class="shrink-0 rounded-full text-success" aria-label="Написать в WhatsApp">
-        <MessageCircle />
-      </Button>
+      <WhatsappButton :client="d.client" :phone="d.client ? crm.clientById.get(d.client)?.phone : null" class="shrink-0" />
     </li>
   </ul>
   <div v-if="!list.length" class="grid place-items-center gap-2 py-20 text-center text-muted-foreground">

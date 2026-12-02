@@ -294,6 +294,7 @@ declare global {
   const useVibrate: typeof import('@vueuse/core')['useVibrate']
   const useVirtualList: typeof import('@vueuse/core')['useVirtualList']
   const useWakeLock: typeof import('@vueuse/core')['useWakeLock']
+  const useWazzup: typeof import('./composables/useWazzup')['useWazzup']
   const useWebNotification: typeof import('@vueuse/core')['useWebNotification']
   const useWebSocket: typeof import('@vueuse/core')['useWebSocket']
   const useWebWorker: typeof import('@vueuse/core')['useWebWorker']
@@ -329,6 +330,9 @@ declare global {
   // @ts-ignore
   export type { MailFile } from './composables/useMailFiles'
   import('./composables/useMailFiles')
+  // @ts-ignore
+  export type { WazzupChannel, WazzupStatus } from './composables/useWazzup'
+  import('./composables/useWazzup')
   // @ts-ignore
   export type { NoCrmAccess } from './stores/session'
   import('./stores/session')
@@ -627,6 +631,7 @@ declare module 'vue' {
     readonly useVibrate: UnwrapRef<typeof import('@vueuse/core')['useVibrate']>
     readonly useVirtualList: UnwrapRef<typeof import('@vueuse/core')['useVirtualList']>
     readonly useWakeLock: UnwrapRef<typeof import('@vueuse/core')['useWakeLock']>
+    readonly useWazzup: UnwrapRef<typeof import('./composables/useWazzup')['useWazzup']>
     readonly useWebNotification: UnwrapRef<typeof import('@vueuse/core')['useWebNotification']>
     readonly useWebSocket: UnwrapRef<typeof import('@vueuse/core')['useWebSocket']>
     readonly useWebWorker: UnwrapRef<typeof import('@vueuse/core')['useWebWorker']>

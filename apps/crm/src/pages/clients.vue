@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { Client } from '~/types/crm'
-import { MessageCircle, Phone, Plus, Search, UsersRound } from '@lucide/vue'
+import { Phone, Plus, Search, UsersRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { money, phoneHref, STAGE_NAME, total, whatsappHref } from '~/utils/crm'
+import { money, phoneHref, STAGE_NAME, total } from '~/utils/crm'
 import { mailDate } from '~/utils/mail'
 
 /**
@@ -105,9 +105,7 @@ async function save() {
       <Button v-if="phoneHref(c.phone)" as="a" :href="phoneHref(c.phone)" variant="ghost" size="icon" class="rounded-full" aria-label="Позвонить">
         <Phone />
       </Button>
-      <Button v-if="whatsappHref(c.phone)" as="a" :href="whatsappHref(c.phone)" target="_blank" rel="noopener" variant="ghost" size="icon" class="rounded-full text-success" aria-label="WhatsApp">
-        <MessageCircle />
-      </Button>
+      <WhatsappButton :client="c.id" :phone="c.phone" variant="ghost" />
     </li>
     <li v-if="!list.length" class="grid place-items-center gap-2 py-16 text-center text-sm text-muted-foreground">
       <UsersRound class="size-8 opacity-40" />

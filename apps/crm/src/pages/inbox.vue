@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { Lead } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Check, Inbox, Megaphone, MessageCircle, Phone, Plus } from '@lucide/vue'
+import { Check, Inbox, Megaphone, Phone, Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { phoneHref, SOURCES, visitSource, whatsappHref, when } from '~/utils/crm'
+import { phoneHref, SOURCES, visitSource, when } from '~/utils/crm'
 
 /**
  * Входящие: заявки с сайта (а позже — WhatsApp и звонки). Менеджер берёт ничью заявку себе
@@ -88,9 +88,7 @@ function toDeal(l: Lead | null) {
         <Button v-if="phoneHref(l.sender)" as="a" :href="phoneHref(l.sender)" variant="outline" size="icon" class="rounded-full" aria-label="Позвонить">
           <Phone />
         </Button>
-        <Button v-if="whatsappHref(l.sender)" as="a" :href="whatsappHref(l.sender)" target="_blank" rel="noopener" variant="outline" size="icon" class="rounded-full text-success" aria-label="WhatsApp">
-          <MessageCircle />
-        </Button>
+        <WhatsappButton :client="l.client" :phone="l.client ? crm.clientById.get(l.client)?.phone ?? l.sender : l.sender" />
         <template v-if="l.status === 'new'">
           <Button v-if="!l.manager" type="button" variant="outline" class="ml-auto rounded-full" @click="patchLead(l, { manager: session.me?.id }, 'Заявка ваша')">
             Взять себе
