@@ -390,6 +390,21 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
     return keys
   })
 
+  // ── удаление сделки: только руководитель ───────────────────────────────
+  // Позиции, оплаты и история удаляются вместе со сделкой (каскад в базе); уведомления, заявки с сайта
+  // и письма отвязываются. Заявку складу база не знает — невыданную отменяем, иначе склад выдаст товар
+  // по сделке, которой нет. Выданную не трогаем: товар уже ушёл, документ остаётся.
+  filter('crm_deals.items.delete', async (keys, _meta, { accountability, database }) => {
+    const role = roleOf(accountability)
+    if (role !== 'head' && role !== null)
+      throw await forbidden('Удалить сделку может только руководитель')
+    const db = database ?? rootDb
+    const requests = await db('crm_deals').whereIn('id', keys).whereNotNull('warehouse_request').pluck('warehouse_request')
+    if (requests.length)
+      await db('wh_requests').whereIn('id', requests).where({ status: 'new' }).update({ status: 'cancelled' })
+    return keys
+  })
+
   // ── заявки: менеджер берёт себе, руководитель назначает ────────────────
   filter('crm_leads.items.update', async (payload, meta, { accountability, database }) => {
     const role = roleOf(accountability)

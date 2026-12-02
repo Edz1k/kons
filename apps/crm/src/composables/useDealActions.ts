@@ -46,6 +46,24 @@ export function useDealActions() {
     }
   }
 
+  /** Удалить сделку целиком — только руководитель (сервер проверяет сам). Позиции, оплаты и история уходят вместе с ней. */
+  async function deleteDeal(deal: Deal) {
+    try {
+      await api(`/items/crm_deals/${deal.id}`, { method: 'DELETE' })
+      crm.deals = crm.deals.filter(d => d.id !== deal.id)
+      crm.leads.forEach((l) => {
+        if (l.deal === deal.id)
+          l.deal = null
+      })
+      toast.success(`Сделка №${deal.number} удалена`)
+      return true
+    }
+    catch (error) {
+      toast.error((error as Error).message)
+      return false
+    }
+  }
+
   const addItem = (deal: Deal) => run(deal.id, () => api('/items/crm_deal_items', {
     method: 'POST',
     body: { deal: deal.id, sort: (deal.items?.length ?? 0) + 1, name: '', quantity: 1, price: 0, technique_price: 0 },
@@ -78,5 +96,5 @@ export function useDealActions() {
     return (await response.json()).data.id as string
   }
 
-  return { patchDeal, createDeal, addItem, patchItem, deleteItem, addPayment, deletePayment, addComment, uploadPhoto }
+  return { patchDeal, createDeal, deleteDeal, addItem, patchItem, deleteItem, addPayment, deletePayment, addComment, uploadPhoto }
 }
