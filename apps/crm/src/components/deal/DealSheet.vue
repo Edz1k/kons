@@ -37,6 +37,13 @@ watch(id, async (v) => {
     open.value = false
 }, { immediate: true })
 
+/** срок: поле даты шлёт change на каждую цифру года (0002, 0020, 0202…) — сохраняем, когда год набран целиком */
+function saveDeadline(e: Event) {
+  const v = (e.target as HTMLInputElement).value
+  if (!v || Number(v.slice(0, 4)) >= 2000)
+    save('deadline', v || null)
+}
+
 const lostOpen = ref(false)
 
 /** удалить сделку — только руководитель; для «не договорились» есть «Отказ», он сохраняет историю */
@@ -187,7 +194,7 @@ const visit = computed(() => {
             <section class="grid grid-cols-2 gap-2">
               <label class="space-y-1">
                 <span class="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase"><CalendarDays class="size-3" /> Срок</span>
-                <Input :model-value="deal.deadline ?? ''" type="date" class="h-10 bg-background" @change="(e: Event) => save('deadline', (e.target as HTMLInputElement).value || null)" />
+                <Input :model-value="deal.deadline ?? ''" type="date" class="h-10 bg-background" @change="saveDeadline" />
               </label>
               <label class="space-y-1">
                 <span class="text-[11px] font-semibold text-muted-foreground uppercase">Откуда</span>
