@@ -79,7 +79,7 @@ const pickOpen = computed({ get: () => Boolean(pickFor.value), set: v => !v && (
 const q = ref('')
 const found = ref<VariantOption[]>([])
 const variants = ref(new Map<number, VariantOption>())
-const VARIANT_FIELDS = 'id,barcode,sku,stock,reserved_qty,product.id,product.title,product.price,color.name'
+const VARIANT_FIELDS = 'id,barcode,sku,stock,reserved_qty,product.id,product.title,product.price,product.description,color.name'
 
 watchDebounced(q, async () => {
   const term = q.value.trim()
@@ -101,6 +101,8 @@ watch(() => props.deal.items?.map(i => i.variant).filter(Boolean).join(','), asy
   variants.value = new Map(rows.map(v => [v.id, v]))
 }, { immediate: true })
 
+/** Описание товара из каталога без HTML — подсказка в выборе со склада. */
+const plainText = (s: string | null | undefined) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 const variantLabel = (v: VariantOption) => [v.product?.title, v.color?.name].filter(Boolean).join(', ')
 const free = (v: VariantOption) => Math.max(0, n(v.stock) - n(v.reserved_qty))
 
@@ -220,9 +222,11 @@ async function choose(v: VariantOption) {
         </div>
         <ul class="max-h-80 divide-y overflow-y-auto rounded-xl border">
           <li v-for="v in found" :key="v.id">
-            <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted" @click="choose(v)">
+            <button type="button" class="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted focus-visible:bg-muted" :title="variantLabel(v)" @click="choose(v)">
               <span class="min-w-0 flex-1">
-                <b class="block truncate text-sm">{{ variantLabel(v) || 'Без товара' }}</b>
+                <!-- длинное название обрезано; при наведении строка раскрывается целиком -->
+                <b class="block truncate text-sm group-hover:whitespace-normal group-focus-visible:whitespace-normal">{{ variantLabel(v) || 'Без товара' }}</b>
+                <span v-if="plainText(v.product?.description)" class="mt-0.5 mb-1 hidden text-xs leading-snug text-foreground/80 group-hover:line-clamp-4 group-focus-visible:line-clamp-4">{{ plainText(v.product?.description) }}</span>
                 <small class="text-xs text-muted-foreground">{{ v.barcode }}<template v-if="v.sku"> · арт. {{ v.sku }}</template><template v-if="v.product?.price"> · {{ money(v.product.price) }}</template></small>
               </span>
               <span class="text-xs font-semibold tabular-nums" :class="free(v) ? 'text-success' : 'text-destructive'">{{ num(free(v)) }} шт</span>

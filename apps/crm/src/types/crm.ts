@@ -158,7 +158,7 @@ export interface VariantOption {
   sku: string | null
   stock: number | null
   reserved_qty: number | null
-  product: { id: number, title: string, price: number | null } | null
+  product: { id: number, title: string, price: number | null, description?: string | null } | null
   color: { name: string } | null
 }
 
