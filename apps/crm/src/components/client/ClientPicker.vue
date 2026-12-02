@@ -49,23 +49,20 @@ function pick(c: Client) {
 async function create() {
   error.value = ''
   try {
-    const client = await api<Client>('/items/customer_profiles', {
+    // через сервер CRM: напрямую в базу менеджер клиента не заведёт (мешает политика покупателя сайта).
+    // Сервер закрепит клиента за менеджером (руководитель заводит ничьего), а по тому же телефону или
+    // Instagram отдаст уже существующего — дублей не будет
+    const client = await api<Client & { existed?: boolean }>('/crm/clients', {
       method: 'POST',
       body: {
-        // клиент CRM без кабинета на сайте. Явно null: у менеджера есть и политика покупателя сайта,
-        // её пресет подставил бы в user самого менеджера (Directus складывает пресеты всех политик).
-        user: null,
         company_name: form.company_name.trim(),
         contact_name: form.contact_name.trim() || null,
         phone: form.phone.trim() || null,
         instagram: form.instagram.trim().replace(/^@/, '') || null,
-        // менеджеру поле «менеджер» писать нельзя — сервер сам ставит его (пресет $CURRENT_USER);
-        // руководитель заводит ничьего клиента
-        ...(session.isHead ? { manager: null } : {}),
       },
     })
     await crm.loadClients()
-    toast.success(`Клиент «${client.company_name}» добавлен`)
+    toast.success(client.existed ? `Такой клиент уже есть — выбран «${client.company_name}»` : `Клиент «${client.company_name}» добавлен`)
     pick(crm.clientById.get(client.id) ?? client)
   }
   catch (e) {

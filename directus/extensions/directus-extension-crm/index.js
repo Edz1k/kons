@@ -3,6 +3,10 @@
  *
  *   POST /crm/site-lead   форма сайта — без входа, только с адресов сайта, не чаще 5 заявок за 10 минут с IP,
  *                         скрытое поле-ловушка website для ботов
+ *   POST /crm/clients     сотрудник CRM заводит клиента вручную (звонок, другой сайт). Напрямую в базу менеджер
+ *                         писать не может: у сотрудников есть и политика покупателя сайта, а она разрешает создать
+ *                         только свой профиль. Здесь: тот же телефон/Instagram — отдаём найденного (ничьего
+ *                         закрепляем за менеджером, чужого — нет), иначе заводим нового за менеджером
  *
  * Заявку от знакомого клиента сразу получает его менеджер (уведомление). Клиента узнаём только по точным
  * признакам: телефон (последние 10 цифр), Instagram, email из карточки или точное название компании из формы.
@@ -25,6 +29,7 @@ const digits = s => String(s ?? '').replace(/\D/g, '')
 const phoneKeys = s => String(s ?? '').split(/[,;]/).map(x => digits(x).slice(-10)).filter(x => x.length === 10)
 const igKeys = s => String(s ?? '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^@/, '')).filter(x => x.length > 1)
 const str = (v, n) => String(v ?? '').trim().slice(0, n)
+const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
 
 /** Поля источника визита и их длина в таблице crm_leads. */
 const TRACKING = {
@@ -96,7 +101,7 @@ export async function matchClient(db, from, company) {
 
 export default {
   id: 'crm',
-  handler: (router, { database, logger }) => {
+  handler: (router, { database, logger, services, getSchema }) => {
     const hits = new Map()
     const allow = (ip) => {
       const now = Date.now()
@@ -140,7 +145,17 @@ export default {
           return fail(res, 400, 'Укажите телефон или текст заявки')
 
         const sender = [name, company, phone].filter(Boolean).join(', ') || 'Форма сайта'
-        const client = await matchClient(database, sender, company)
+        let client = await matchClient(database, sender, company)
+        // новый человек с телефоном — сразу заводим ничьего клиента (как в WhatsApp):
+        // кто первым возьмёт заявку, за тем он и закрепится, вручную вводить клиента не нужно
+        if (!client && digits(phone).length >= 10) {
+          const [row] = await database('customer_profiles').insert({
+            company_name: company || name || phone,
+            contact_name: company ? name || null : null,
+            phone,
+          }).returning(['id'])
+          client = { id: row.id ?? row, manager: null, company_name: company || name || phone }
+        }
 
         const [lead] = await database('crm_leads').insert({
           source: 'site',
@@ -167,6 +182,62 @@ export default {
       catch (error) {
         logger.error(error, '[crm] site-lead')
         return fail(res, 500, 'Не удалось принять заявку')
+      }
+    })
+    // ── клиент вручную ────────────────────────────────────────────────────
+    const CLIENT_FIELDS = ['id', 'user', 'company_name', 'contact_name', 'phone', 'instagram', 'email', 'manager', 'discount_percent', 'price_group', 'crm_note', 'date_created']
+    router.post('/clients', async (req, res) => {
+      try {
+        const acc = req.accountability
+        const roles = acc?.roles ?? (acc?.role ? [acc.role] : [])
+        const head = Boolean(acc?.admin)
+        if (!acc?.user || (!head && !roles.includes(ROLE_MANAGER)))
+          return fail(res, 403, 'Заводить клиентов могут менеджеры и руководитель')
+
+        const b = req.body ?? {}
+        const company_name = str(b.company_name, 200)
+        if (!company_name)
+          return fail(res, 400, 'Укажите компанию или имя клиента')
+        const phone = str(b.phone, 60) || null
+        const instagram = str(b.instagram, 100).replace(/^@/, '') || null
+        const me = acc.user
+        const manager = head ? null : me
+
+        const schema = await getSchema()
+        // без accountability — от имени системы: события срабатывают (Wazzup узнаёт ответственного), права не мешают
+        const clients = new services.ItemsService('customer_profiles', { schema, knex: database })
+
+        const phones = phoneKeys(phone)
+        const igs = igKeys(instagram)
+        if (phones.length || igs.length) {
+          const all = await database('customer_profiles').select('id', 'company_name', 'phone', 'instagram', 'manager')
+          const same = all.find(c => phoneKeys(c.phone).some(k => phones.includes(k)) || igKeys(c.instagram).some(k => igs.includes(k)))
+          if (same) {
+            if (same.manager && same.manager !== me && !head) {
+              const u = await database('directus_users').where({ id: same.manager }).first('first_name', 'last_name')
+              const who = [u?.first_name, u?.last_name].filter(Boolean).join(' ') || 'другого менеджера'
+              return fail(res, 409, `Этот телефон или Instagram уже у клиента «${same.company_name ?? same.id}» (${who}). Передать клиента может руководитель`)
+            }
+            if (!same.manager && manager)
+              await clients.updateOne(same.id, { manager })
+            const data = await clients.readOne(same.id, { fields: CLIENT_FIELDS })
+            return res.json({ data: { ...data, existed: true } })
+          }
+        }
+
+        const id = await clients.createOne({
+          user: null,
+          company_name,
+          contact_name: str(b.contact_name, 200) || null,
+          phone,
+          instagram,
+          manager,
+        })
+        return res.status(201).json({ data: await clients.readOne(id, { fields: CLIENT_FIELDS }) })
+      }
+      catch (error) {
+        logger.error(error, '[crm] clients')
+        return fail(res, 500, 'Не удалось завести клиента')
       }
     })
   },
