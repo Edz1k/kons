@@ -6,7 +6,8 @@ import { shortMoney, STAGES, total } from '~/utils/crm'
 
 /**
  * Сделки. Компьютер — доска по стадиям; телефон — стадии вкладками и список.
- * Руководитель видит все сделки и может отфильтровать по менеджеру; менеджер — свои (так решают права Directus).
+ * Доска общая: все видят все сделки. Чужую сделку менеджер видит плашкой: сумма и чей клиент —
+ * не открывает, не двигает и не находит поиском. Фильтр по менеджеру — у руководителя.
  */
 const crm = useCrmStore()
 const session = useSessionStore()
@@ -14,6 +15,8 @@ const wide = useMediaQuery('(min-width: 1024px)')
 
 const q = ref('')
 const manager = ref('all')
+/** в фильтре — сотрудники CRM и все, у кого есть сделки (менеджер не видит, кто руководитель, а его сделки видит) */
+const managerOptions = computed(() => [...new Set([...crm.managers.map(u => u.id), ...crm.deals.map(d => d.manager).filter((m): m is string => Boolean(m))])])
 const showLost = ref(false)
 /** сделка, которую сейчас тянут по доске */
 const dragged = ref<Deal | null>(null)
@@ -24,7 +27,8 @@ const filtered = computed(() => {
   const term = q.value.trim().toLowerCase()
   return crm.deals.filter(d =>
     (manager.value === 'all' || (manager.value === 'none' ? !d.manager : d.manager === manager.value))
-    && (!term || String(d.number).includes(term) || d.title.toLowerCase().includes(term) || crm.clientName(d.client).toLowerCase().includes(term)),
+    // чужие сделки поиском не находятся: менеджер видит у них только сумму и чей клиент
+    && (!term || (crm.canOpen(d) && (String(d.number).includes(term) || d.title.toLowerCase().includes(term) || crm.clientName(d.client).toLowerCase().includes(term)))),
   )
 })
 
@@ -46,6 +50,8 @@ const lostOpen = computed({ get: () => Boolean(lostDeal.value), set: v => !v && 
 const dropBlocked = (stage: Stage) => (dragged.value ? blocked(dragged.value, stage) : null)
 
 function onDragStart(event: DragEvent, deal: Deal) {
+  if (!crm.canOpen(deal))
+    return event.preventDefault()
   dragged.value = deal
   event.dataTransfer?.setData('text/plain', String(deal.id))
   if (event.dataTransfer)
@@ -97,8 +103,8 @@ async function onDrop(stage: Stage) {
         <SelectItem value="none">
           Без менеджера
         </SelectItem>
-        <SelectItem v-for="u in crm.managers" :key="u.id" :value="u.id">
-          {{ crm.staffName(u.id) }}
+        <SelectItem v-for="id in managerOptions" :key="id" :value="id">
+          {{ crm.staffName(id) }}
         </SelectItem>
       </SelectContent>
     </Select>
@@ -135,8 +141,8 @@ async function onDrop(stage: Stage) {
       </p>
       <div class="flex min-h-24 flex-col gap-2">
         <div
-          v-for="d in c.deals" :key="d.id" draggable="true"
-          :class="cn('cursor-grab active:cursor-grabbing', dragged?.id === d.id && 'opacity-40', moving.has(d.id) && 'pointer-events-none animate-pulse')"
+          v-for="d in c.deals" :key="d.id" :draggable="crm.canOpen(d)"
+          :class="cn(crm.canOpen(d) && 'cursor-grab active:cursor-grabbing', dragged?.id === d.id && 'opacity-40', moving.has(d.id) && 'pointer-events-none animate-pulse')"
           @dragstart="onDragStart($event, d)" @dragend="onDragEnd"
         >
           <DealCard :deal="d" :show-manager="session.isHead" />

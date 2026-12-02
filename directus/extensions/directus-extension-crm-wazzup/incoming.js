@@ -1,14 +1,16 @@
 /**
- * Входящие WhatsApp → сделки CRM.
+ * Входящие WhatsApp → заявки и сделки CRM.
  *
- *  - новый номер: клиент (имя из WhatsApp, телефон) и сделка «Новая» из источника WhatsApp, без менеджера;
- *    уведомление всем менеджерам и руководителям — кто первый возьмёт;
- *  - знакомый клиент без открытой сделки: новая сделка на его менеджера, уведомление ему;
- *  - у клиента уже есть открытая сделка: новую не создаём, сообщение — в историю сделки и уведомление менеджеру.
- *    Чтобы переписка не забивала историю, по одной сделке пишем не чаще раза в QUIET_MS.
+ *  - новый номер: клиент (имя из WhatsApp, телефон) и заявка во «Входящих» без менеджера;
+ *    уведомление всем менеджерам и руководителям — кто первый нажмёт «Взять себе», тот и ведёт.
+ *    с «Взять себе» клиент закрепляется за ним и сразу появляется его сделка «Новая» (CRM, страница «Входящие»);
+ *  - знакомый клиент без открытой сделки: заявка сразу его менеджеру (или ничья, если клиент ничей);
+ *  - у клиента уже есть неразобранная заявка: вторую не создаём, напоминаем тому, кто её ведёт;
+ *  - у клиента есть открытая сделка: сообщение — в историю сделки и уведомление менеджеру.
+ *    Чтобы переписка не забивала историю и уведомления, по одной заявке/сделке пишем не чаще раза в QUIET_MS.
  *
  * Только личные чаты WhatsApp и только входящие (isEcho = false); правки и удаления сообщений не считаем.
- * Сообщения обрабатываются по одному: два сообщения подряд от нового номера не создадут две сделки.
+ * Сообщения обрабатываются по одному: два сообщения подряд от нового номера не создадут две заявки.
  */
 
 const QUIET_MS = 30 * 60 * 1000
@@ -59,7 +61,7 @@ export function isIncoming(m) {
  */
 export function createIncoming({ database, create, staffIds, logger }) {
   const seen = new Set() // messageId уже разобранных — Wazzup может прислать повторно
-  const lastNote = new Map() // dealId → когда последний раз писали в историю
+  const lastNote = new Map() // «deal:id» / «lead:id» → когда последний раз писали
   let queue = Promise.resolve()
 
   function remember(id) {
@@ -68,9 +70,22 @@ export function createIncoming({ database, create, staffIds, logger }) {
       seen.delete(seen.values().next().value)
   }
 
-  async function notify(recipients, deal, text) {
+  /**
+   * @param {string[]} recipients  кому
+   * @param {{ deal?: number, lead?: number }} target  куда ведёт уведомление
+   * @param {string} text
+   */
+  async function notify(recipients, target, text) {
     for (const recipient of new Set(recipients.filter(Boolean)))
-      await create('crm_notifications', { recipient, deal, kind: 'lead', text: clip(text, 250) })
+      await create('crm_notifications', { recipient, ...target, kind: 'lead', text: clip(text, 250) })
+  }
+
+  /** Не чаще раза в QUIET_MS по одному ключу: true — можно писать. */
+  function due(key) {
+    if (Date.now() - (lastNote.get(key) ?? 0) < QUIET_MS)
+      return false
+    lastNote.set(key, Date.now())
+    return true
   }
 
   async function handle(m) {
@@ -100,24 +115,42 @@ export function createIncoming({ database, create, staffIds, logger }) {
       .orderBy('id', 'desc')
       .first('id', 'number', 'manager')
 
-    if (!open) {
-      const id = await create('crm_deals', { client: client.id, manager: client.manager ?? null, stage: 'new', source: 'wa', title: clip(`WhatsApp: ${who}`, 200) })
-      const deal = await database('crm_deals').where({ id }).first('number')
-      await create('crm_deal_log', { deal: id, text: `Написал в WhatsApp: «${said}»` })
-      lastNote.set(Number(id), Date.now())
-      const recipients = client.manager ? [client.manager] : await staffIds()
-      await notify(recipients, id, `Новая сделка №${deal?.number ?? id} из WhatsApp: ${who} — ${said}`)
-      logger.info(`[crm-wazzup] сделка ${id} из WhatsApp`)
+    if (open) {
+      if (!due(`deal:${open.id}`))
+        return
+      await create('crm_deal_log', { deal: open.id, text: `WhatsApp: «${said}»` })
+      const recipients = open.manager ? [open.manager] : client.manager ? [client.manager] : await staffIds()
+      await notify(recipients, { deal: open.id }, `${who} пишет в WhatsApp по сделке №${open.number}: ${said}`)
       return
     }
 
-    const last = lastNote.get(open.id) ?? 0
-    if (Date.now() - last < QUIET_MS)
+    // неразобранная заявка уже есть — вторую не заводим, напоминаем
+    const pending = await database('crm_leads').where({ client: client.id, status: 'new' }).orderBy('id', 'desc').first('id', 'manager')
+    if (pending) {
+      if (!due(`lead:${pending.id}`))
+        return
+      const recipients = pending.manager ? [pending.manager] : await staffIds()
+      await notify(recipients, { lead: pending.id }, `${who} снова пишет в WhatsApp: ${said}`)
       return
-    lastNote.set(open.id, Date.now())
-    await create('crm_deal_log', { deal: open.id, text: `WhatsApp: «${said}»` })
-    const recipients = open.manager ? [open.manager] : client.manager ? [client.manager] : await staffIds()
-    await notify(recipients, open.id, `${who} пишет в WhatsApp по сделке №${open.number}: ${said}`)
+    }
+
+    const manager = client.manager ?? null
+    const id = await create('crm_leads', {
+      source: 'wa',
+      status: 'new',
+      sender: [waName, `+${chatId}`].filter(Boolean).join(', ').slice(0, 255),
+      text: said,
+      company: client.company_name ?? null,
+      client: client.id,
+      manager,
+      chat_type: 'whatsapp',
+      chat_id: chatId,
+    })
+    lastNote.set(`lead:${id}`, Date.now())
+    await notify(manager ? [manager] : await staffIds(), { lead: id }, manager
+      ? `Заявка из WhatsApp от вашего клиента ${who}: ${said}`
+      : `Новая заявка из WhatsApp: ${who} — ${said}. Возьмите во «Входящих»`)
+    logger.info(`[crm-wazzup] заявка ${id} из WhatsApp`)
   }
 
   /** Разобрать пачку сообщений из вебхука; ошибки одного сообщения не мешают остальным. */

@@ -16,10 +16,10 @@ const byDeadline = (a: Deal, b: Deal) => (a.deadline ?? '9999').localeCompare(b.
 const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString()
 
 const groups = computed(() => [
-  { id: 'queue', name: 'Ждут запуска', deals: crm.deals.filter(d => d.stage === 'prod' && d.pr_state !== 'work' && d.pr_state !== 'done').sort(byDeadline) },
-  { id: 'work', name: 'В работе', deals: crm.deals.filter(d => d.stage === 'prod' && d.pr_state === 'work').sort(byDeadline) },
+  { id: 'queue', name: 'Ждут запуска', deals: crm.myDeals.filter(d => d.stage === 'prod' && d.pr_state !== 'work' && d.pr_state !== 'done').sort(byDeadline) },
+  { id: 'work', name: 'В работе', deals: crm.myDeals.filter(d => d.stage === 'prod' && d.pr_state === 'work').sort(byDeadline) },
   // готовые уходят в «Отгрузку», цеху она не видна — список нужен руководителю
-  ...(session.isProd ? [] : [{ id: 'done', name: 'Готовы за неделю', deals: crm.deals.filter(d => d.pr_state === 'done' && (d.pr_finished_at ?? '') >= weekAgo).sort((a, b) => (b.pr_finished_at ?? '').localeCompare(a.pr_finished_at ?? '')) }]),
+  ...(session.isProd ? [] : [{ id: 'done', name: 'Готовы за неделю', deals: crm.myDeals.filter(d => d.pr_state === 'done' && (d.pr_finished_at ?? '') >= weekAgo).sort((a, b) => (b.pr_finished_at ?? '').localeCompare(a.pr_finished_at ?? '')) }]),
 ])
 </script>
 

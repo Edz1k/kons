@@ -40,7 +40,7 @@ const more = computed(() => (session.isProd ? [] : MORE.filter(n => !n.head || s
 const all = computed(() => [...main.value, ...more.value])
 const isActive = (to: string) => route.path.startsWith(to)
 const moreActive = computed(() => more.value.some(n => isActive(n.to)))
-const badge = (to: string) => (to === '/inbox' ? crm.openLeads.length : to === '/mail' ? crm.mailUnread : to === '/debts' ? crm.debtors.length : to === '/production' ? crm.deals.filter(d => d.stage === 'prod' && d.pr_state !== 'done').length : 0)
+const badge = (to: string) => (to === '/inbox' ? crm.openLeads.length : to === '/mail' ? crm.mailUnread : to === '/debts' ? crm.debtors.length : to === '/production' ? crm.myDeals.filter(d => d.stage === 'prod' && d.pr_state !== 'done').length : 0)
 
 function go(to: string) {
   moreOpen.value = false

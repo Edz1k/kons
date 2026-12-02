@@ -8,13 +8,15 @@ import { mailDate } from '~/utils/mail'
 
 /**
  * Клиенты — это customer_profiles сайта: у кого есть кабинет на сайте, тот здесь тоже.
- * Менеджер видит ничьих и своих; клиент закрепляется за менеджером с первой сделкой.
+ * Менеджер видит только своих: закреплённых за ним и тех, с кем у него есть сделка.
+ * Клиент закрепляется за менеджером, когда тот берёт его заявку или заводит с ним сделку. Руководитель переключает «Мои / Все».
  */
 const crm = useCrmStore()
 const session = useSessionStore()
 
 const q = ref('')
 const mine = ref(!session.isHead)
+const onlyMine = computed(() => !session.isHead || mine.value)
 const editing = ref<Client | null>(null)
 const editOpen = computed({ get: () => Boolean(editing.value), set: v => !v && (editing.value = null) })
 const form = reactive({ company_name: '', contact_name: '', phone: '', instagram: '', email: '', crm_note: '', manager: 'none' })
@@ -24,8 +26,10 @@ const digits = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, 
 const list = computed(() => {
   const term = q.value.trim().toLowerCase()
   const d = digits(term)
+  const me = session.me?.id
+  const withMyDeals = new Set(crm.deals.filter(x => x.manager === me && x.client).map(x => x.client))
   return crm.clients.filter(c =>
-    (!mine.value || c.manager === session.me?.id)
+    (!onlyMine.value || c.manager === me || withMyDeals.has(c.id))
     && (!term || [c.company_name, c.contact_name, c.instagram, c.email].some(v => v?.toLowerCase().includes(term)) || (d.length >= 4 && digits(c.phone).includes(d))),
   ).slice(0, 200)
 })
@@ -79,7 +83,7 @@ async function save() {
       <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input v-model="q" type="search" class="h-10 rounded-full bg-background pl-9" placeholder="Компания, телефон, Instagram" />
     </div>
-    <div class="inline-flex rounded-full bg-muted p-1">
+    <div v-if="session.isHead" class="inline-flex rounded-full bg-muted p-1">
       <button type="button" class="h-8 rounded-full px-4 text-sm font-semibold" :class="mine ? 'bg-background shadow-sm' : 'text-muted-foreground'" @click="mine = true">
         Мои
       </button>
@@ -109,7 +113,7 @@ async function save() {
     </li>
     <li v-if="!list.length" class="grid place-items-center gap-2 py-16 text-center text-sm text-muted-foreground">
       <UsersRound class="size-8 opacity-40" />
-      {{ mine && !q ? 'За вами пока нет клиентов — они закрепляются с первой сделкой' : 'Никого не нашли' }}
+      {{ onlyMine && !q ? 'За вами пока нет клиентов — они закрепляются, когда вы берёте заявку или заводите сделку' : 'Никого не нашли' }}
     </li>
   </ul>
 

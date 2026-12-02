@@ -29,6 +29,13 @@ export const useCrmStore = defineStore('crm', () => {
   const loaded = ref(false)
 
   const dealById = computed(() => new Map(deals.value.map(d => [d.id, d])))
+  /**
+   * Сделки видны всем (общая доска), но открыть сделку может только её менеджер, руководитель и цех.
+   * Чужая сделка для менеджера — плашка: сумма и чей клиент; без клиента, звонков и правок.
+   */
+  const canOpen = (d: Deal) => session.isHead || session.isProd || Boolean(d.manager && d.manager === session.me?.id)
+  /** сделки, с которыми сотрудник работает: цех, долги, счётчики */
+  const myDeals = computed(() => deals.value.filter(canOpen))
   const clientById = computed(() => new Map(clients.value.map(c => [c.id, c])))
   const staffById = computed(() => new Map(staff.value.map(u => [u.id, u])))
   const mailThreadById = computed(() => new Map(mailThreads.value.map(t => [t.id, t])))
@@ -118,7 +125,8 @@ export const useCrmStore = defineStore('crm', () => {
 
   const unread = computed(() => notifications.value.filter(n => !n.read_at))
   const openLeads = computed(() => leads.value.filter(l => l.status === 'new'))
-  const debtors = computed(() => deals.value.filter(d => ['ready', 'done'].includes(d.stage) && balance(d) > 0))
+  // долги: менеджер отвечает за свои, руководитель видит все
+  const debtors = computed(() => myDeals.value.filter(d => ['ready', 'done'].includes(d.stage) && balance(d) > 0))
   /** непрочитанные переписки во «Входящих» — свои и ничьи (чужие руководителю не считаем) */
   const mailUnread = computed(() => mailThreads.value.filter(t => t.in_inbox && t.unread > 0 && (!t.manager || t.manager === session.me?.id)).length)
 
@@ -145,6 +153,8 @@ export const useCrmStore = defineStore('crm', () => {
 
   return {
     deals,
+    canOpen,
+    myDeals,
     clients,
     leads,
     notifications,

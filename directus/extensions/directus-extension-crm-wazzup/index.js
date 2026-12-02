@@ -5,15 +5,17 @@
  *   POST /crm-wazzup/iframe           ссылка на окно чатов Wazzup { client? } — без client все чаты сотрудника,
  *                                     с client — только переписка с этим клиентом
  *   GET  /crm-wazzup/unanswered       сколько чатов сотрудника ждут ответа
- *   POST /crm-wazzup/sync             (руководитель) передать в Wazzup всех сотрудников и клиентов с телефоном
- *   POST /crm-wazzup/webhook?token=…  вебхук Wazzup: входящие WhatsApp → клиент и сделка (см. incoming.js)
+ *   POST /crm-wazzup/sync             (руководитель) передать в Wazzup всех сотрудников и клиентов с телефоном;
+ *                                     то же самое — при каждом старте Directus
+ *   POST /crm-wazzup/webhook?token=…  вебхук Wazzup: входящие WhatsApp → клиент и заявка во «Входящих» (см. incoming.js)
  *   POST /crm-wazzup/webhook/connect  (руководитель) подписать Wazzup на вебхук; сам подписывается и при старте
  *
  * Своего секрета у вебхука Wazzup нет — адрес защищён токеном в ссылке. Токен выводится из ключа API,
  * поэтому сменили ключ — сменился и адрес вебхука (при старте Directus подпишется заново).
  *
  * Сотрудник CRM = пользователь Wazzup с тем же id (uuid Directus). Клиент = контакт Wazzup «client-<id>»,
- * ответственный — его менеджер в CRM: тогда чат клиента в Wazzup видит его менеджер.
+ * ответственный — его менеджер в CRM: тогда чат клиента в Wazzup видит его менеджер. У ничьих клиентов ответственный —
+ * руководитель, их чаты менеджеры не видят. В кабинете Wazzup менеджерам нужна роль «Менеджер» (видит только своё).
  * Перед тем как открыть окно, сотрудника и клиента передаём в Wazzup заново — так данные не расходятся.
  *
  * Ключ API — в окружении Directus: WAZZUP_API_KEY (Wazzup → «Интеграция с CRM» → API).
@@ -55,7 +57,7 @@ class WazzupError extends Error {
 
 export default {
   id: 'crm-wazzup',
-  handler: (router, { services, database, getSchema, logger }) => {
+  handler: (router, { services, database, getSchema, logger, emitter }) => {
     const key = () => process.env.WAZZUP_API_KEY?.trim() || ''
     const crmUrl = (process.env.CRM_PUBLIC_URL ?? 'https://crm.brillex.kz').replace(/\/+$/, '')
     const publicUrl = (process.env.PUBLIC_URL ?? 'https://cms.brillex.kz').replace(/\/+$/, '')
@@ -108,6 +110,21 @@ export default {
     }
 
     const userRow = u => ({ id: String(u.id), name: personName(u).slice(0, 150) })
+
+    /**
+     * Ответственный за ничьих клиентов в Wazzup — руководитель (первый по почте), не менеджер:
+     * тогда ничей чат менеджеры не видят, пока кто-то не возьмёт заявку.
+     */
+    async function headId() {
+      const row = await database('directus_users as u')
+        .where('u.status', 'active')
+        .whereExists(function () {
+          this.select(1).from('directus_access as a').join('directus_policies as p', 'p.id', 'a.policy').where('p.admin_access', true).where(w => w.whereColumn('a.user', 'u.id').orWhereColumn('a.role', 'u.role'))
+        })
+        .orderByRaw('lower(u.email)')
+        .first('u.id')
+      return row?.id ?? null
+    }
 
     function contactRow(client, fallbackManager) {
       const chats = whatsappIds(client.phone)
@@ -163,6 +180,16 @@ export default {
           .readOne(clientId, { fields: ['id', 'company_name', 'contact_name', 'phone', 'manager'] })
         if (!whatsappIds(client.phone).length)
           return fail(res, 400, 'У клиента нет телефона для WhatsApp')
+        // менеджер пишет только своему клиенту: закреплён за ним, есть его сделка или он взял заявку клиента
+        if (!req.accountability.admin && client.manager !== me) {
+          const mine = await database('crm_deals').where({ client: client.id, manager: me }).first('id')
+            ?? await database('crm_leads').where({ client: client.id, manager: me, status: 'new' }).first('id')
+          if (!mine) {
+            return fail(res, 403, client.manager
+              ? 'Писать этому клиенту может его менеджер или руководитель'
+              : 'Клиент ещё ничей — возьмите его заявку во «Входящих», тогда откроется переписка')
+          }
+        }
       }
 
       // сотрудник и (если есть) менеджер клиента должны быть в Wazzup до контакта и окна
@@ -196,27 +223,83 @@ export default {
       res.json({ data: { count: Number(data?.counterV2) || 0 } })
     }))
 
-    router.post('/sync', route(async (req, res) => {
-      if (!req.accountability.admin)
-        return fail(res, 403, 'Передать всех в Wazzup может руководитель')
+    /** Всех сотрудников и клиентов с телефоном — в Wazzup; ответственный — менеджер клиента, у ничьих — руководитель. */
+    async function syncAll() {
       const people = await staff()
       await inBatches('/users', people.map(userRow))
       const known = new Set(people.map(u => u.id))
-      const fallback = req.accountability.user
+      const fallback = await headId()
       const clients = await database('customer_profiles').whereNotNull('phone').select('id', 'company_name', 'contact_name', 'phone', 'manager')
-      // клиент закреплён за уволенным/удалённым сотрудником — пусть его видит тот, кто запустил передачу
+      // ничей клиент или закреплён за уволенным сотрудником — за руководителем
       const rows = clients.map(c => contactRow(known.has(c.manager) ? c : { ...c, manager: null }, fallback)).filter(Boolean)
       await inBatches('/contacts', rows)
       logger.info(`[crm-wazzup] передано: сотрудников ${people.length}, клиентов ${rows.length}`)
-      res.json({ data: { users: people.length, contacts: rows.length } })
+      return { users: people.length, contacts: rows.length }
+    }
+
+    router.post('/sync', route(async (req, res) => {
+      if (!req.accountability.admin)
+        return fail(res, 403, 'Передать всех в Wazzup может руководитель')
+      res.json({ data: await syncAll() })
     }))
+
+    // ── ответственный в Wazzup = менеджер клиента в CRM ─────────────────
+    // С ролью «Менеджер» в Wazzup сотрудник видит только чаты, где он ответственный. Поэтому, как только
+    // клиент закрепился (сделка, «Взять себе» по заявке, руководитель сменил менеджера), сообщаем это Wazzup.
+    async function pushResponsible(clientId, fallbackManager = null) {
+      if (!key() || !clientId)
+        return
+      const c = await database('customer_profiles').where({ id: clientId }).first('id', 'company_name', 'contact_name', 'phone', 'manager')
+      const manager = c?.manager ?? fallbackManager ?? await headId()
+      const row = c && manager ? contactRow({ ...c, manager }, manager) : null
+      if (!row)
+        return
+      const [person] = await staff([manager])
+      if (!person)
+        return
+      await wazzup('POST', '/users', [userRow(person)])
+      await wazzup('POST', '/contacts', [row])
+    }
+    // после правил CRM: они закрепляют клиента за менеджером своим обработчиком того же события
+    const later = fn => setTimeout(() => fn().catch(error => logger.warn(`[crm-wazzup] ответственный не передан: ${error.message}`)), 1500).unref?.()
+    const each = async (keys, fn) => {
+      for (const id of keys ?? [])
+        await fn(id)
+    }
+
+    emitter.onAction('crm_leads.items.update', ({ keys, payload }) => {
+      if (payload?.manager) {
+        later(() => each(keys, async (id) => {
+          const l = await database('crm_leads').where({ id }).first('client', 'manager')
+          await pushResponsible(l?.client, l?.manager)
+        }))
+      }
+    })
+    emitter.onAction('crm_deals.items.create', ({ key: id }) => later(async () => {
+      const d = await database('crm_deals').where({ id }).first('client')
+      await pushResponsible(d?.client)
+    }))
+    emitter.onAction('crm_deals.items.update', ({ keys, payload }) => {
+      if (payload?.manager || payload?.client) {
+        later(() => each(keys, async (id) => {
+          const d = await database('crm_deals').where({ id }).first('client')
+          await pushResponsible(d?.client)
+        }))
+      }
+    })
+    // новый клиент (в том числе с нового номера WhatsApp) — сразу в Wazzup, ответственный — руководитель
+    emitter.onAction('customer_profiles.items.create', ({ key: id }) => later(() => pushResponsible(id)))
+    emitter.onAction('customer_profiles.items.update', ({ keys, payload }) => {
+      if (payload?.manager)
+        later(() => each(keys, id => pushResponsible(id)))
+    })
 
     // ── входящие WhatsApp ──────────────────────────────────────────────────
     const receive = createIncoming({
       database,
       logger,
       staffIds: async () => (await staff()).map(u => u.id),
-      // через ItemsService: срабатывают правила CRM (история «Сделка создана», закрепление клиента) и живые обновления
+      // через ItemsService: срабатывают правила CRM и живые обновления (заявка сразу появляется во «Входящих»)
       create: async (collection, data) => new services.ItemsService(collection, { schema: await getSchema(), knex: database }).createOne(data),
     })
 
@@ -253,6 +336,8 @@ export default {
     // при старте Wazzup проверяет адрес тестовым запросом — ждём, пока Directus начнёт принимать запросы
     if (key()) {
       setTimeout(() => connectWebhook().catch(error => logger.warn(`[crm-wazzup] вебхук не подключён: ${error.message}`)), 30000).unref?.()
+      // при старте сверяем ответственных: кто-то мог сменить менеджера, пока Directus был выключен
+      setTimeout(() => syncAll().catch(error => logger.warn(`[crm-wazzup] клиенты не переданы: ${error.message}`)), 45000).unref?.()
     }
 
     logger.info(`[crm-wazzup] Wazzup ${key() ? 'подключён' : 'не подключён: нет WAZZUP_API_KEY'}`)

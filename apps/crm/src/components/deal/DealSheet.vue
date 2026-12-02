@@ -9,6 +9,7 @@ import { mailDate } from '~/utils/mail'
  * Карточка сделки. Открывается из любого раздела по ?deal=<id> — ссылку можно переслать коллеге.
  * Телефон: снизу на весь экран. Компьютер: панель справа.
  * Цех видит позиции без цен и блок производства; менеджер и руководитель — всё.
+ * Сделки видят все сотрудники, а править может только её менеджер и руководитель: чужая — только просмотр.
  */
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +22,8 @@ const wide = useMediaQuery('(min-width: 1024px)')
 const id = computed(() => Number(route.query.deal) || null)
 const deal = computed<Deal | null>(() => (id.value ? crm.dealById.get(id.value) ?? null : null))
 const client = computed(() => (deal.value?.client ? crm.clientById.get(deal.value.client) ?? null : null))
+/** править сделку: руководитель — любую, менеджер — только свою (сервер не даст иначе) */
+const canEdit = computed(() => session.isHead || Boolean(deal.value?.manager && deal.value.manager === session.me?.id))
 const open = computed({
   get: () => Boolean(id.value),
   set: (v) => {
@@ -90,7 +93,19 @@ const visit = computed(() => {
       :side="wide ? 'right' : 'bottom'"
       :class="cn('gap-0 overflow-y-auto bg-muted p-0', wide ? 'w-full sm:max-w-xl' : 'h-[94dvh] rounded-t-3xl')"
     >
-      <template v-if="deal">
+      <!-- чужая сделка (ссылка из уведомления или адреса): менеджеру — только сумма и чей клиент -->
+      <div v-if="deal && !crm.canOpen(deal)" class="grid gap-2 p-6 pr-12">
+        <SheetTitle class="text-left text-lg">
+          Сделка другого менеджера
+        </SheetTitle>
+        <SheetDescription class="text-left">
+          <b class="text-foreground tabular-nums">{{ money(total(deal)) }}</b>
+          · {{ deal.manager ? `клиент ${crm.staffName(deal.manager)}` : 'без менеджера' }}.
+          Открыть сделку может её менеджер или руководитель.
+        </SheetDescription>
+      </div>
+
+      <template v-else-if="deal">
         <SheetHeader class="sticky top-0 z-10 border-b bg-background/95 p-4 pr-12 backdrop-blur">
           <div class="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             №{{ deal.number }}
@@ -100,7 +115,7 @@ const visit = computed(() => {
           </div>
           <SheetTitle class="text-left text-lg leading-tight">
             <input
-              v-if="!session.isProd" :value="deal.title" maxlength="200" aria-label="Название сделки"
+              v-if="!session.isProd" :value="deal.title" maxlength="200" aria-label="Название сделки" :readonly="!canEdit"
               class="w-full bg-transparent font-extrabold outline-none placeholder:text-muted-foreground" placeholder="Название: «Худи с логотипом, 50 шт»"
               @change="e => save('title', (e.target as HTMLInputElement).value.trim())"
             >
@@ -128,7 +143,13 @@ const visit = computed(() => {
           </template>
 
           <template v-else>
-            <StageBar :deal="deal" @lost="lostOpen = true" />
+            <p v-if="!canEdit" class="rounded-2xl bg-muted p-3 text-sm text-muted-foreground">
+              {{ deal.manager ? `Сделка менеджера ${crm.staffName(deal.manager)}` : 'Сделка без ответственного' }} — только просмотр. Менять её может {{ deal.manager ? 'её менеджер или ' : '' }}руководитель.
+            </p>
+
+            <fieldset :disabled="!canEdit" class="min-w-0">
+              <StageBar :deal="deal" @lost="lostOpen = true" />
+            </fieldset>
 
             <div v-if="deal.stage === 'lost'" class="flex gap-3 rounded-2xl bg-destructive/10 p-3 text-sm text-destructive">
               <AlertTriangle class="mt-0.5 size-4 shrink-0" />
@@ -145,14 +166,15 @@ const visit = computed(() => {
                 <span class="grid size-10 shrink-0 place-items-center rounded-full bg-muted">
                   <UserRound class="size-5 text-muted-foreground" />
                 </span>
-                <button type="button" class="min-w-0 flex-1 text-left" @click="clientOpen = true">
+                <button type="button" class="min-w-0 flex-1 text-left" :disabled="!canEdit" @click="clientOpen = true">
                   <b class="block truncate text-sm">{{ client?.company_name || (deal.client ? crm.clientName(deal.client) : 'Выбрать клиента') }}</b>
                   <small class="block truncate text-xs text-muted-foreground">{{ client ? [client.contact_name, client.phone].filter(Boolean).join(' · ') || 'без контактов' : 'Нажмите, чтобы выбрать или завести' }}</small>
                 </button>
                 <Button v-if="tel" as="a" :href="tel" variant="outline" size="icon" class="rounded-full" aria-label="Позвонить">
                   <Phone />
                 </Button>
-                <WhatsappButton :client="deal.client" :phone="client?.phone" />
+                <!-- писать клиенту из чужой сделки нельзя: переписку ведёт её менеджер -->
+                <WhatsappButton v-if="canEdit" :client="deal.client" :phone="client?.phone" />
               </div>
               <p v-if="client?.crm_note" class="mt-2 rounded-xl bg-muted p-2.5 text-xs">
                 {{ client.crm_note }}
@@ -169,7 +191,7 @@ const visit = computed(() => {
               <div class="flex items-center gap-2">
                 <Mail class="size-4 text-muted-foreground" />
                 <b class="flex-1 text-sm">Переписка</b>
-                <Button type="button" variant="ghost" size="sm" class="h-8 gap-1.5 rounded-full" @click="writeMail">
+                <Button v-if="canEdit" type="button" variant="ghost" size="sm" class="h-8 gap-1.5 rounded-full" @click="writeMail">
                   <PenSquare /> Написать
                 </Button>
               </div>
@@ -188,7 +210,7 @@ const visit = computed(() => {
             </section>
 
             <!-- условия -->
-            <section class="grid grid-cols-2 gap-2">
+            <fieldset :disabled="!canEdit" class="grid min-w-0 grid-cols-2 gap-2">
               <label class="space-y-1">
                 <span class="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase"><CalendarDays class="size-3" /> Срок</span>
                 <Input :model-value="deal.deadline ?? ''" type="date" class="h-10 bg-background" @change="saveDeadline" />
@@ -235,13 +257,13 @@ const visit = computed(() => {
                   <small class="block text-xs text-muted-foreground">Просто продаём товар: в цех не идёт, сразу в отгрузку</small>
                 </span>
               </label>
-            </section>
+            </fieldset>
 
             <section class="space-y-2">
               <h3 class="text-xs font-bold tracking-wide text-muted-foreground uppercase">
                 Позиции и расчёт
               </h3>
-              <DealItems :deal="deal" />
+              <DealItems :deal="deal" :readonly="!canEdit" />
             </section>
 
             <section class="space-y-2">
@@ -249,7 +271,9 @@ const visit = computed(() => {
                 Оплаты
                 <span v-if="balance(deal) > 0 && deal.items?.length" class="ml-auto text-primary normal-case">долг {{ money(balance(deal)) }}</span>
               </h3>
-              <DealPayments :deal="deal" />
+              <fieldset :disabled="!canEdit" class="min-w-0">
+                <DealPayments :deal="deal" />
+              </fieldset>
             </section>
 
             <ProductionBlock v-if="deal.pr_state || ['prod', 'ready', 'done'].includes(deal.stage)" :deal="deal" />
@@ -259,7 +283,9 @@ const visit = computed(() => {
             <h3 class="text-xs font-bold tracking-wide text-muted-foreground uppercase">
               История
             </h3>
-            <DealLog :deal-id="deal.id" />
+            <fieldset :disabled="!canEdit && !session.isProd" class="min-w-0">
+              <DealLog :deal-id="deal.id" />
+            </fieldset>
           </section>
 
           <div v-if="session.isHead" class="flex justify-center">

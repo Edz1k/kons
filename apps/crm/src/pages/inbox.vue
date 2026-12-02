@@ -7,8 +7,9 @@ import { api } from '~/api/directus'
 import { phoneHref, SOURCES, visitSource, when } from '~/utils/crm'
 
 /**
- * Входящие: заявки с сайта (а позже — WhatsApp и звонки). Менеджер берёт ничью заявку себе
- * и превращает её в сделку. Заявки клиента, закреплённого за менеджером, приходят сразу ему.
+ * Входящие: заявки с сайта и WhatsApp. Кто первым нажал «Взять себе» — за тем клиент, и у него сразу
+ * появляется сделка на стадии «Новая»; заявка уходит в разобранные со ссылкой на сделку.
+ * Заявки клиента, закреплённого за менеджером, приходят сразу ему — их он переводит в сделку сам («В сделку»).
  */
 const crm = useCrmStore()
 const session = useSessionStore()
@@ -32,6 +33,38 @@ async function patchLead(l: Lead, body: Partial<Lead>, done?: string) {
     toast.error((error as Error).message)
   }
   await crm.loadLeads()
+}
+
+const router = useRouter()
+const { createDeal } = useDealActions()
+const taking = ref<number | null>(null)
+
+/** «Взять себе»: заявка и клиент — мне, сразу сделка «Новая» и открываем её. Кто-то успел раньше — сервер не даст. */
+async function take(l: Lead) {
+  taking.value = l.id
+  try {
+    await api(`/items/crm_leads/${l.id}`, { method: 'PATCH', body: { manager: session.me?.id } })
+  }
+  catch {
+    toast.error('Заявку уже взял другой менеджер')
+    taking.value = null
+    await crm.loadLeads()
+    return
+  }
+  const id = await createDeal({
+    title: l.text?.split('\n')[0]?.slice(0, 120) ?? '',
+    client: l.client,
+    source: l.source,
+    manager: session.me?.id ?? null,
+  })
+  if (id)
+    await api(`/items/crm_leads/${l.id}`, { method: 'PATCH', body: { status: 'done', deal: id } }).catch(() => {})
+  await Promise.all([crm.loadLeads(), crm.loadClients()])
+  taking.value = null
+  if (id) {
+    toast.success('Клиент ваш — сделка в «Новых»')
+    router.push({ path: '/deals', query: { deal: id } })
+  }
 }
 
 function toDeal(l: Lead | null) {
@@ -90,7 +123,7 @@ function toDeal(l: Lead | null) {
         </Button>
         <WhatsappButton :client="l.client" :phone="l.client ? crm.clientById.get(l.client)?.phone ?? l.sender : l.sender" />
         <template v-if="l.status === 'new'">
-          <Button v-if="!l.manager" type="button" variant="outline" class="ml-auto rounded-full" @click="patchLead(l, { manager: session.me?.id }, 'Заявка ваша')">
+          <Button v-if="!l.manager" type="button" variant="outline" class="ml-auto rounded-full" :disabled="taking === l.id" @click="take(l)">
             Взять себе
           </Button>
           <template v-else>
@@ -112,7 +145,7 @@ function toDeal(l: Lead | null) {
   <div v-if="!list.length" class="grid place-items-center gap-2 py-20 text-center text-muted-foreground">
     <Inbox class="size-10 opacity-40" />
     <p class="text-sm">
-      {{ tab === 'new' ? 'Новых заявок нет. Заявки с сайта появятся здесь сами.' : 'Разобранных заявок пока нет' }}
+      {{ tab === 'new' ? 'Новых заявок нет. Заявки с сайта и WhatsApp появятся здесь сами.' : 'Разобранных заявок пока нет' }}
     </p>
   </div>
 

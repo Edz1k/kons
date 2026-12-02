@@ -11,7 +11,8 @@
  * создаёт само при старте, если его ещё нет. Права на файлы у менеджера не нужны: проверяем доступ к сделке
  * и сохраняем файл от имени системы.
  *
- * Доступ: руководитель и «CRM: менеджер»; сделку читаем правами сотрудника — менеджер получит КП только по своей.
+ * Доступ: руководитель и «CRM: менеджер». Сделки на доске видят все, но КП (там клиент и его телефон),
+ * отправка клиенту и фото позиций — только у менеджера сделки или руководителя.
  * Фото — фото позиции, если его добавили, иначе первое фото варианта товара из «Со склада».
  * Ключ Wazzup — WAZZUP_API_KEY (тот же, что у crm-wazzup).
  */
@@ -155,6 +156,7 @@ export default {
           }
         }),
         clientPhone: client?.phone ?? null,
+        managerId: deal.manager ?? null,
       }
     }
 
@@ -162,6 +164,7 @@ export default {
 
     router.get('/deals/:id/pdf', route(async (req, res) => {
       const kp = await load(Number(req.params.id), req.accountability)
+      assertOwner(kp.managerId, req.accountability, 'Открыть КП')
       const pdf = await buildKp(kp)
       res.setHeader('Content-Type', 'application/pdf')
       res.setHeader('Content-Disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${fileName(kp.deal.number)}"`)
@@ -209,6 +212,7 @@ export default {
     router.post('/deals/:id/whatsapp', route(async (req, res) => {
       const dealId = Number(req.params.id)
       const kp = await load(dealId, req.accountability)
+      assertOwner(kp.managerId, req.accountability, 'Отправить КП клиенту')
       const chatId = whatsappId(kp.clientPhone)
       if (!chatId)
         throw new KpError('У клиента сделки нет телефона для WhatsApp')
@@ -255,13 +259,20 @@ export default {
     }
     setTimeout(() => ensurePhotoField().catch(error => logger.error(error, '[crm-kp] поле фото позиции')), 5000).unref?.()
 
-    /** Позиция, к сделке которой у сотрудника есть доступ (иначе ForbiddenError). */
+    /** Своя сделка: руководитель — любая, менеджер — только где он ответственный. */
+    function assertOwner(managerId, accountability, action) {
+      if (!accountability?.admin && (!managerId || managerId !== accountability?.user))
+        throw new KpError(`${action} может только менеджер этой сделки или руководитель`, 403)
+    }
+
+    /** Позиция своей сделки (иначе 403). */
     async function ownItem(id, accountability) {
       const item = await database('crm_deal_items').where({ id }).first('id', 'deal', 'name', 'photo')
       if (!item)
         throw new KpError('Позиция не найдена', 404)
       const schema = await getSchema()
-      await new services.ItemsService('crm_deals', { schema, accountability, knex: database }).readOne(item.deal, { fields: ['id'] })
+      const deal = await new services.ItemsService('crm_deals', { schema, accountability, knex: database }).readOne(item.deal, { fields: ['id', 'manager'] })
+      assertOwner(deal.manager, accountability, 'Менять фото позиции')
       return item
     }
 

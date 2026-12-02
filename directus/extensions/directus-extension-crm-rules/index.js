@@ -425,6 +425,12 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
     for (const id of keys) {
       const old = before.get(`lead:${id}`)
       before.delete(`lead:${id}`)
+      // взял заявку («Взять себе» или назначил руководитель) — ничей клиент сразу закрепляется за ним
+      if (payload.manager) {
+        const lead = await db('crm_leads').where({ id }).first('client')
+        if (lead?.client)
+          await db('customer_profiles').where({ id: lead.client }).whereNull('manager').update({ manager: payload.manager })
+      }
       if (!payload.manager || payload.manager === old?.manager || payload.manager === accountability?.user)
         continue
       const l = await db('crm_leads').where({ id }).first()
