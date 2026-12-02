@@ -29,7 +29,7 @@ function mailConfig() {
     host: env.CRM_MAIL_HOST ?? 'brillex_mail',
     servername: env.CRM_MAIL_TLS_NAME ?? 'mail.brillex.kz',
     fromName: env.CRM_MAIL_FROM_NAME ?? 'Brillex',
-    phone: env.CRM_MAIL_PHONE ?? '+7 777 099 7766',
+    phone: env.CRM_MAIL_PHONE ?? '+7 778 277 8844',
   }
 }
 

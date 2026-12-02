@@ -1,6 +1,6 @@
 /** Контакты компании. Единственное место, где их нужно править. */
 
-export const PHONE = '+7 777 099 7766'
+export const PHONE = '+7 778 277 8844'
 export const PHONE_DIGITS = PHONE.replace(/\D/g, '')
 
 /** WhatsApp на том же номере, что и телефон. */
