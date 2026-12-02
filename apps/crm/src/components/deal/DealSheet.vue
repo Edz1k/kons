@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Client, Deal, Mockup, Source } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, CalendarDays, Mail, Megaphone, MessageCircle, PenSquare, Phone, UserRound } from '@lucide/vue'
+import { AlertTriangle, CalendarDays, Mail, Megaphone, MessageCircle, PenSquare, Phone, Trash2, UserRound } from '@lucide/vue'
 import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource, whatsappHref } from '~/utils/crm'
 import { mailDate } from '~/utils/mail'
 
@@ -14,7 +14,8 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const crm = useCrmStore()
-const { patchDeal } = useDealActions()
+const { patchDeal, deleteDeal } = useDealActions()
+const { confirm } = useConfirm()
 const wide = useMediaQuery('(min-width: 1024px)')
 
 const id = computed(() => Number(route.query.deal) || null)
@@ -37,6 +38,21 @@ watch(id, async (v) => {
 }, { immediate: true })
 
 const lostOpen = ref(false)
+
+/** удалить сделку — только руководитель; для «не договорились» есть «Отказ», он сохраняет историю */
+async function removeDeal() {
+  const d = deal.value
+  if (!d)
+    return
+  const ok = await confirm({
+    title: `Удалить сделку №${d.number}?`,
+    description: 'Удалятся позиции, оплаты и история сделки — вернуть нельзя. Если клиент просто отказался, лучше перевести сделку в «Отказ».',
+    action: 'Удалить навсегда',
+    danger: true,
+  })
+  if (ok && await deleteDeal(d))
+    open.value = false
+}
 const clientOpen = ref(false)
 
 function save<K extends keyof Deal>(key: K, value: Deal[K]) {
@@ -195,7 +211,7 @@ const visit = computed(() => {
                 <span class="text-[11px] font-semibold text-muted-foreground uppercase">Скидка, %</span>
                 <Input
                   :model-value="deal.discount || ''" inputmode="numeric" class="h-10 bg-background tabular-nums" placeholder="0"
-                  @change="(e: Event) => save('discount', Math.min(50, Math.max(0, Math.round(Number((e.target as HTMLInputElement).value) || 0))))"
+                  @change="(e: Event) => save('discount', Math.min(50, Math.max(0, Math.round(Number((e.target as HTMLInputElement).value.replace(',', '.')) || 0))))"
                 />
               </label>
               <label v-if="session.isHead" class="col-span-2 space-y-1">
@@ -241,6 +257,12 @@ const visit = computed(() => {
             </h3>
             <DealLog :deal-id="deal.id" />
           </section>
+
+          <div v-if="session.isHead" class="flex justify-center">
+            <Button type="button" variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="removeDeal">
+              <Trash2 /> Удалить сделку
+            </Button>
+          </div>
 
           <p class="pb-[env(safe-area-inset-bottom)] text-center text-xs text-muted-foreground">
             Создана {{ fdate(deal.date_created) }}<template v-if="!session.isProd">

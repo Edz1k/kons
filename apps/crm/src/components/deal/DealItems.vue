@@ -18,15 +18,47 @@ function value<K extends keyof DealItem>(item: DealItem, key: K) {
   return (drafts[item.id]?.[key] ?? item[key]) as DealItem[K]
 }
 
-function edit(item: DealItem, key: keyof DealItem, raw: string | number | null) {
-  const v = ['quantity', 'price', 'technique_price'].includes(key) ? Math.max(0, Number(String(raw ?? '').replace(/\s/g, '').replace(',', '.')) || 0) : raw
+type NumKey = 'quantity' | 'price' | 'technique_price'
+
+// Что человек набрал в числовом поле — строкой, как есть, пока поле в фокусе.
+// Иначе Directus возвращает «100.00» посреди набора, запятая съедается, а пустое поле становится «0».
+const typing = reactive<Record<string, string>>({})
+const typingKey = (item: DealItem, key: NumKey) => `${item.id}:${key}`
+
+/** число в поле: без «.00» на конце, ноль — пустое поле с подсказкой «0» */
+function numText(item: DealItem, key: NumKey) {
+  const k = typingKey(item, key)
+  if (k in typing)
+    return typing[k]
+  const v = n(value(item, key))
+  return v ? String(v).replace('.', ',') : ''
+}
+
+function parseNum(raw: string, int: boolean) {
+  const v = Math.max(0, Number(raw.replace(/\s/g, '').replace(',', '.')) || 0)
+  return int ? Math.round(v) : v
+}
+
+function editNum(item: DealItem, key: NumKey, raw: string | number) {
+  const text = String(raw)
+  typing[typingKey(item, key)] = text
+  edit(item, key, parseNum(text, key === 'quantity'))
+}
+
+const doneNum = (item: DealItem, key: NumKey) => delete typing[typingKey(item, key)]
+
+function edit(item: DealItem, key: keyof DealItem, v: string | number | null) {
   drafts[item.id] = { ...drafts[item.id], [key]: v }
   clearTimeout(timers.get(item.id))
   timers.set(item.id, setTimeout(async () => {
     const data = drafts[item.id]
-    delete drafts[item.id]
-    if (data)
-      await patchItem(props.deal.id, item.id, data)
+    if (!data)
+      return
+    // черновик держим до ответа сервера, иначе на время запроса поле и сумма откатываются к старому значению
+    await patchItem(props.deal.id, item.id, data).finally(() => {
+      if (drafts[item.id] === data)
+        delete drafts[item.id]
+    })
   }, 600))
 }
 
@@ -98,11 +130,11 @@ async function choose(v: VariantOption) {
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <label class="space-y-1">
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Кол-во</span>
-              <Input :model-value="value(item, 'quantity')" :readonly="readonly" inputmode="numeric" class="h-10 tabular-nums" @update:model-value="v => edit(item, 'quantity', v)" />
+              <Input :model-value="numText(item, 'quantity')" :readonly="readonly" inputmode="numeric" placeholder="0" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'quantity', v)" @blur="doneNum(item, 'quantity')" />
             </label>
             <label v-if="!readonly || n(item.price)" class="space-y-1">
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Цена, ₸</span>
-              <Input :model-value="value(item, 'price')" :readonly="readonly" inputmode="decimal" class="h-10 tabular-nums" @update:model-value="v => edit(item, 'price', v)" />
+              <Input :model-value="numText(item, 'price')" :readonly="readonly" inputmode="decimal" placeholder="0" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'price', v)" @blur="doneNum(item, 'price')" />
             </label>
             <label class="space-y-1">
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Нанесение</span>
@@ -122,7 +154,7 @@ async function choose(v: VariantOption) {
             </label>
             <label v-if="!readonly || n(item.technique_price)" class="space-y-1">
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Нанесение, ₸/шт</span>
-              <Input :model-value="value(item, 'technique_price')" :readonly="readonly" inputmode="decimal" class="h-10 tabular-nums" @update:model-value="v => edit(item, 'technique_price', v)" />
+              <Input :model-value="numText(item, 'technique_price')" :readonly="readonly" inputmode="decimal" placeholder="0" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'technique_price', v)" @blur="doneNum(item, 'technique_price')" />
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-2">

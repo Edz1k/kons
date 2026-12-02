@@ -55,19 +55,16 @@ function increaseQuantity() {
 
 function setQuantityFromInput(event: Event) {
   const target = event.target as HTMLInputElement
-  const rawValue = Number(target.value)
-
-  if (Number.isNaN(rawValue)) {
-    quantity.value = 1
+  // пустое поле — человек стирает число, чтобы набрать новое: не подставляем «1», иначе выйдет «15» вместо «5»
+  if (target.value === '')
     return
-  }
+  const rawValue = Math.floor(Number(target.value))
+  quantity.value = Number.isNaN(rawValue) || rawValue < 1 ? 1 : rawValue
+}
 
-  if (rawValue < 1) {
-    quantity.value = 1
-    return
-  }
-
-  quantity.value = rawValue
+/** ушли из поля пустым или с мусором — показываем то, что реально в заявке */
+function syncQuantityInput(event: Event) {
+  (event.target as HTMLInputElement).value = String(quantity.value)
 }
 
 async function submitForm() {
@@ -209,6 +206,7 @@ defineExpose({
                     min="1"
                     class="h-12 w-full border border-black/15 rounded-2xl px-4 text-center text-black outline-hidden focus:border-black"
                     @input="setQuantityFromInput"
+                    @blur="syncQuantityInput"
                   >
 
                   <button
