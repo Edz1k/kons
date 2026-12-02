@@ -1,0 +1,16 @@
+{
+  "name": "directus-extension-crm-kp",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM: коммерческое предложение по сделке в PDF с фото товаров и отправка в WhatsApp через Wazzup",
+  "directus:extension": {
+    "type": "endpoint",
+    "path": "index.js",
+    "source": "index.js",
+    "host": "^11.0.0"
+  },
+  "dependencies": {
+    "pdfkit": "^0.21.0"
+  }
+}

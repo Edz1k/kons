@@ -50,6 +50,8 @@ export interface DealItem {
   technique: string | null
   technique_price: string | number
   variant: number | null
+  /** фото позиции для КП (directus_files), если товар не со склада или нужно своё */
+  photo?: string | null
 }
 
 export interface Payment {

@@ -6,6 +6,11 @@
  *                                     с client — только переписка с этим клиентом
  *   GET  /crm-wazzup/unanswered       сколько чатов сотрудника ждут ответа
  *   POST /crm-wazzup/sync             (руководитель) передать в Wazzup всех сотрудников и клиентов с телефоном
+ *   POST /crm-wazzup/webhook?token=…  вебхук Wazzup: входящие WhatsApp → клиент и сделка (см. incoming.js)
+ *   POST /crm-wazzup/webhook/connect  (руководитель) подписать Wazzup на вебхук; сам подписывается и при старте
+ *
+ * Своего секрета у вебхука Wazzup нет — адрес защищён токеном в ссылке. Токен выводится из ключа API,
+ * поэтому сменили ключ — сменился и адрес вебхука (при старте Directus подпишется заново).
  *
  * Сотрудник CRM = пользователь Wazzup с тем же id (uuid Directus). Клиент = контакт Wazzup «client-<id>»,
  * ответственный — его менеджер в CRM: тогда чат клиента в Wazzup видит его менеджер.
@@ -14,7 +19,10 @@
  * Ключ API — в окружении Directus: WAZZUP_API_KEY (Wazzup → «Интеграция с CRM» → API).
  * Ссылка на карточку клиента в контакте Wazzup — CRM_PUBLIC_URL (по умолчанию https://crm.brillex.kz).
  */
+import { Buffer } from 'node:buffer'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
+import { createIncoming } from './incoming.js'
 
 const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
 const API = 'https://api.wazzup24.com/v3'
@@ -50,6 +58,9 @@ export default {
   handler: (router, { services, database, getSchema, logger }) => {
     const key = () => process.env.WAZZUP_API_KEY?.trim() || ''
     const crmUrl = (process.env.CRM_PUBLIC_URL ?? 'https://crm.brillex.kz').replace(/\/+$/, '')
+    const publicUrl = (process.env.PUBLIC_URL ?? 'https://cms.brillex.kz').replace(/\/+$/, '')
+    const hookToken = () => createHmac('sha256', key()).update('crm-wazzup-webhook').digest('hex').slice(0, 40)
+    const hookUrl = () => `${publicUrl}/crm-wazzup/webhook?token=${hookToken()}`
 
     async function wazzup(method, path, body) {
       if (!key())
@@ -199,6 +210,50 @@ export default {
       logger.info(`[crm-wazzup] передано: сотрудников ${people.length}, клиентов ${rows.length}`)
       res.json({ data: { users: people.length, contacts: rows.length } })
     }))
+
+    // ── входящие WhatsApp ──────────────────────────────────────────────────
+    const receive = createIncoming({
+      database,
+      logger,
+      staffIds: async () => (await staff()).map(u => u.id),
+      // через ItemsService: срабатывают правила CRM (история «Сделка создана», закрепление клиента) и живые обновления
+      create: async (collection, data) => new services.ItemsService(collection, { schema: await getSchema(), knex: database }).createOne(data),
+    })
+
+    function tokenOk(token) {
+      const a = Buffer.from(String(token ?? ''))
+      const b = Buffer.from(hookToken())
+      return key() && a.length === b.length && timingSafeEqual(a, b)
+    }
+
+    router.post('/webhook', (req, res) => {
+      if (!tokenOk(req.query?.token))
+        return fail(res, 403, 'Нет доступа')
+      // Wazzup ждёт ответ до 30 с — отвечаем сразу, разбираем после (по одному, в очереди)
+      res.status(200).json({ ok: true })
+      if (req.body?.messages)
+        receive(req.body.messages)
+    })
+
+    async function connectWebhook() {
+      const current = await wazzup('GET', '/webhooks').catch(() => null)
+      if (current?.webhooksUri === hookUrl() && current?.subscriptions?.messagesAndStatuses)
+        return false
+      await wazzup('PATCH', '/webhooks', { webhooksUri: hookUrl(), subscriptions: { messagesAndStatuses: true } })
+      logger.info('[crm-wazzup] вебхук Wazzup подключён')
+      return true
+    }
+
+    router.post('/webhook/connect', route(async (req, res) => {
+      if (!req.accountability.admin)
+        return fail(res, 403, 'Подключить вебхук может руководитель')
+      res.json({ data: { changed: await connectWebhook() } })
+    }))
+
+    // при старте Wazzup проверяет адрес тестовым запросом — ждём, пока Directus начнёт принимать запросы
+    if (key()) {
+      setTimeout(() => connectWebhook().catch(error => logger.warn(`[crm-wazzup] вебхук не подключён: ${error.message}`)), 30000).unref?.()
+    }
 
     logger.info(`[crm-wazzup] Wazzup ${key() ? 'подключён' : 'не подключён: нет WAZZUP_API_KEY'}`)
   },

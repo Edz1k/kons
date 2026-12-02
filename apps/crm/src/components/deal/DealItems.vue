@@ -158,6 +158,7 @@ async function choose(v: VariantOption) {
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <ItemPhoto :item="item" :deal-id="deal.id" :readonly="readonly" />
             <button
               v-if="!readonly" type="button"
               class="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold hover:border-foreground/30"
@@ -204,6 +205,8 @@ async function choose(v: VariantOption) {
         </b>
       </div>
     </div>
+
+    <DealKp v-if="!readonly && deal.items?.length" :deal="deal" />
 
     <Dialog v-model:open="pickOpen">
       <DialogContent class="sm:max-w-md">
