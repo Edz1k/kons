@@ -59,7 +59,9 @@ async function create() {
         contact_name: form.contact_name.trim() || null,
         phone: form.phone.trim() || null,
         instagram: form.instagram.trim().replace(/^@/, '') || null,
-        manager: session.isHead ? null : session.me?.id,
+        // менеджеру поле «менеджер» писать нельзя — сервер сам ставит его (пресет $CURRENT_USER);
+        // руководитель заводит ничьего клиента
+        ...(session.isHead ? { manager: null } : {}),
       },
     })
     await crm.loadClients()
