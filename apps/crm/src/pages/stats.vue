@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { Deal } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { balance, money, n, plural, SOURCES, STAGES, total } from '~/utils/crm'
+import { balance, money, n, plural, SOURCES, STAGES, subtotal, total } from '~/utils/crm'
 
 /**
  * Сводка для руководителя: деньги за период, воронка, менеджеры, откуда приходят, почему теряем.
  * Деньги считаются по оплатам (что реально пришло), сделки — по дате создания.
+ * Оплата приходит на сделку целиком, поэтому на товар и нанесение она делится в той же пропорции,
+ * в какой они входят в сумму сделки (скидка сделки задевает обе части одинаково).
  */
 const crm = useCrmStore()
 
@@ -31,8 +34,20 @@ function inRange(s: string | null | undefined) {
 }
 
 const created = computed(() => crm.deals.filter(d => inRange(d.date_created)))
-const payments = computed(() => crm.deals.flatMap(d => (d.payments ?? []).map(p => ({ ...p, manager: d.manager }))).filter(p => inRange(p.paid_on)))
+/** доля товара в сумме сделки; null — позиций нет, делить не на что */
+function goodsShare(d: Deal) {
+  const all = subtotal(d)
+  return all ? (d.items ?? []).reduce((a, i) => a + n(i.quantity) * n(i.price), 0) / all : null
+}
+const payments = computed(() => crm.deals.flatMap((d) => {
+  const share = goodsShare(d)
+  return (d.payments ?? []).map(p => ({ ...p, manager: d.manager, share }))
+}).filter(p => inRange(p.paid_on)))
 const cash = computed(() => payments.value.reduce((a, p) => a + n(p.amount), 0))
+const cashGoods = computed(() => Math.round(payments.value.reduce((a, p) => a + n(p.amount) * (p.share ?? 0), 0)))
+const cashPrint = computed(() => Math.round(payments.value.reduce((a, p) => a + (p.share === null ? 0 : n(p.amount) * (1 - p.share)), 0)))
+/** оплаты сделок без позиций — не понять, за что */
+const cashUnknown = computed(() => cash.value - cashGoods.value - cashPrint.value)
 const won = computed(() => created.value.filter(d => ['prod', 'ready', 'done'].includes(d.stage)))
 const lost = computed(() => created.value.filter(d => d.stage === 'lost'))
 const conversion = computed(() => (won.value.length + lost.value.length ? Math.round(won.value.length / (won.value.length + lost.value.length) * 100) : 0))
@@ -78,6 +93,32 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
         {{ money(cash) }}
       </p>
       <small class="text-xs text-background/60">{{ payments.length }} {{ plural(payments.length, 'платёж', 'платежа', 'платежей') }}</small>
+      <dl v-if="cash" class="mt-3 space-y-1 border-t border-background/15 pt-3 text-xs">
+        <div class="flex justify-between gap-2">
+          <dt class="text-background/60">
+            Товар
+          </dt>
+          <dd class="font-semibold tabular-nums">
+            {{ money(cashGoods) }}
+          </dd>
+        </div>
+        <div class="flex justify-between gap-2">
+          <dt class="text-background/60">
+            Нанесение
+          </dt>
+          <dd class="font-semibold tabular-nums">
+            {{ money(cashPrint) }}
+          </dd>
+        </div>
+        <div v-if="cashUnknown > 0" class="flex justify-between gap-2" title="Оплаты по сделкам, где ещё нет позиций">
+          <dt class="text-background/60">
+            Без позиций
+          </dt>
+          <dd class="font-semibold tabular-nums">
+            {{ money(cashUnknown) }}
+          </dd>
+        </div>
+      </dl>
     </div>
     <div class="rounded-3xl border bg-background p-4">
       <small class="text-xs text-muted-foreground">Новых сделок</small>
