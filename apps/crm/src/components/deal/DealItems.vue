@@ -224,9 +224,9 @@ async function choose(v: VariantOption) {
           <li v-for="v in found" :key="v.id">
             <button type="button" class="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted focus-visible:bg-muted" :title="variantLabel(v)" @click="choose(v)">
               <span class="min-w-0 flex-1">
-                <!-- длинное название обрезано; при наведении строка раскрывается целиком -->
-                <b class="block truncate text-sm group-hover:whitespace-normal group-focus-visible:whitespace-normal">{{ variantLabel(v) || 'Без товара' }}</b>
-                <span v-if="plainText(v.product?.description)" class="mt-0.5 mb-1 hidden text-xs leading-snug text-foreground/80 group-hover:line-clamp-4 group-focus-visible:line-clamp-4">{{ plainText(v.product?.description) }}</span>
+                <!-- длинное название обрезано; при наведении строка раскрывается целиком, на телефоне (наведения нет) — видно сразу -->
+                <b class="block truncate text-sm group-hover:whitespace-normal group-focus-visible:whitespace-normal pointer-coarse:whitespace-normal">{{ variantLabel(v) || 'Без товара' }}</b>
+                <span v-if="plainText(v.product?.description)" class="mt-0.5 mb-1 hidden text-xs leading-snug text-foreground/80 group-hover:line-clamp-4 group-focus-visible:line-clamp-4 pointer-coarse:line-clamp-4">{{ plainText(v.product?.description) }}</span>
                 <small class="text-xs text-muted-foreground">{{ v.barcode }}<template v-if="v.sku"> · арт. {{ v.sku }}</template><template v-if="v.product?.price"> · {{ money(v.product.price) }}</template></small>
               </span>
               <span class="text-xs font-semibold tabular-nums" :class="free(v) ? 'text-success' : 'text-destructive'">{{ num(free(v)) }} шт</span>

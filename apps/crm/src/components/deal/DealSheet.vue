@@ -23,6 +23,11 @@ const id = computed(() => Number(route.query.deal) || null)
 const deal = computed<Deal | null>(() => (id.value ? crm.dealById.get(id.value) ?? null : null))
 const client = computed(() => (deal.value?.client ? crm.clientById.get(deal.value.client) ?? null : null))
 /** править сделку: руководитель — любую, менеджер — только свою (сервер не даст иначе) */
+const draftTitle = ref('')
+watch(() => deal.value?.title, (t) => {
+  draftTitle.value = t ?? ''
+}, { immediate: true })
+
 const canEdit = computed(() => session.isHead || Boolean(deal.value?.manager && deal.value.manager === session.me?.id))
 const open = computed({
   get: () => Boolean(id.value),
@@ -113,12 +118,17 @@ const visit = computed(() => {
             <span>{{ STAGE_NAME[deal.stage] }}</span>
             <span v-if="!session.isProd && deal.items?.length" class="ml-auto text-sm font-black text-foreground tabular-nums">{{ money(total(deal)) }}</span>
           </div>
-          <SheetTitle class="text-left text-lg leading-tight">
-            <input
-              v-if="!session.isProd" :value="deal.title" maxlength="200" aria-label="Название сделки" :readonly="!canEdit"
-              class="w-full bg-transparent font-extrabold outline-none placeholder:text-muted-foreground" placeholder="Название: «Худи с логотипом, 50 шт»"
-              @change="e => save('title', (e.target as HTMLInputElement).value.trim())"
-            >
+          <SheetTitle class="text-left text-[15px] leading-snug">
+            <div v-if="!session.isProd" class="grid">
+              <!-- невидимая копия текста задаёт высоту поля: длинное сообщение клиента видно целиком -->
+              <span aria-hidden="true" class="invisible col-start-1 row-start-1 font-bold break-words whitespace-pre-wrap">{{ draftTitle || 'Название' }} </span>
+              <textarea
+                v-model="draftTitle" rows="1" maxlength="200" aria-label="Название сделки" :readonly="!canEdit"
+                class="col-start-1 row-start-1 block w-full resize-none overflow-hidden bg-transparent font-bold break-words outline-none placeholder:text-muted-foreground" placeholder="Название: «Худи с логотипом, 50 шт»"
+                @keydown.enter.prevent="e => (e.target as HTMLTextAreaElement).blur()"
+                @change="save('title', draftTitle.replace(/\s+/g, ' ').trim())"
+              />
+            </div>
             <template v-else>
               {{ deal.title || `Заказ №${deal.number}` }}
             </template>
@@ -213,12 +223,12 @@ const visit = computed(() => {
 
             <!-- условия -->
             <fieldset :disabled="!canEdit" class="grid min-w-0 grid-cols-2 gap-2">
-              <label class="space-y-1">
-                <span class="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase"><CalendarDays class="size-3" /> Срок</span>
-                <Input :model-value="deal.deadline ?? ''" type="date" class="h-10 bg-background" @change="saveDeadline" />
+              <label class="block min-w-0 space-y-1">
+                <span class="flex h-4 items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase"><CalendarDays class="size-3" /> Срок</span>
+                <Input :model-value="deal.deadline ?? ''" type="date" class="date-field h-10 w-full min-w-0 bg-background" @change="saveDeadline" />
               </label>
-              <label class="space-y-1">
-                <span class="text-[11px] font-semibold text-muted-foreground uppercase">Откуда</span>
+              <label class="block min-w-0 space-y-1">
+                <span class="flex h-4 items-center text-[11px] font-semibold text-muted-foreground uppercase">Откуда</span>
                 <Select :model-value="deal.source" @update:model-value="v => save('source', v as Source)">
                   <SelectTrigger class="h-10 w-full bg-background"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -226,8 +236,8 @@ const visit = computed(() => {
                   </SelectContent>
                 </Select>
               </label>
-              <label class="space-y-1">
-                <span class="text-[11px] font-semibold text-muted-foreground uppercase">Макет</span>
+              <label class="block min-w-0 space-y-1">
+                <span class="flex h-4 items-center text-[11px] font-semibold text-muted-foreground uppercase">Макет</span>
                 <Select :model-value="deal.mockup" @update:model-value="v => save('mockup', v as Mockup)">
                   <SelectTrigger :class="cn('h-10 w-full bg-background', MOCKUPS[deal.mockup].cls)"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -235,15 +245,15 @@ const visit = computed(() => {
                   </SelectContent>
                 </Select>
               </label>
-              <label class="space-y-1">
-                <span class="text-[11px] font-semibold text-muted-foreground uppercase">Скидка, %</span>
+              <label class="block min-w-0 space-y-1">
+                <span class="flex h-4 items-center text-[11px] font-semibold text-muted-foreground uppercase">Скидка, %</span>
                 <Input
                   :model-value="deal.discount || ''" inputmode="numeric" class="h-10 bg-background tabular-nums" placeholder="0"
                   @change="(e: Event) => save('discount', Math.min(50, Math.max(0, Math.round(Number((e.target as HTMLInputElement).value.replace(',', '.')) || 0))))"
                 />
               </label>
               <label v-if="session.isHead" class="col-span-2 space-y-1">
-                <span class="text-[11px] font-semibold text-muted-foreground uppercase">Ответственный</span>
+                <span class="flex h-4 items-center text-[11px] font-semibold text-muted-foreground uppercase">Ответственный</span>
                 <Select :model-value="deal.manager ?? 'none'" @update:model-value="v => save('manager', v === 'none' ? null : String(v))">
                   <SelectTrigger class="h-10 w-full bg-background"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -316,3 +326,17 @@ const visit = computed(() => {
     </SheetContent>
   </Sheet>
 </template>
+
+<style>
+/* iPhone Safari растягивает пустое поле даты и не слушается высоты — выравниваем с соседними полями */
+.date-field {
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+}
+.date-field::-webkit-date-and-time-value {
+  min-height: 1.25rem;
+  text-align: left;
+}
+</style>
