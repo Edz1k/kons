@@ -170,3 +170,20 @@ export function visitSource(l: Lead): { channel: string, details: string[] } | n
   const details = [campaign, l.utm_term ? `«${l.utm_term}»` : ''].filter(Boolean)
   return { channel, details }
 }
+
+/** Срок задачи: «сегодня, 15:00», «завтра, 10:00», «12 дек., 09:30». */
+export function taskWhen(ts: string) {
+  const d = new Date(ts)
+  const now = new Date()
+  const tomorrow = new Date(Date.now() + 86_400_000)
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  const day = d.toDateString() === now.toDateString()
+    ? 'сегодня'
+    : d.toDateString() === tomorrow.toDateString()
+      ? 'завтра'
+      : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' as const }) })
+  return `${day}, ${time}`
+}
+
+/** Задача просрочена: не выполнена, а срок прошёл. */
+export const taskLate = (t: { due_at: string, done_at: string | null }) => !t.done_at && new Date(t.due_at).getTime() < Date.now()

@@ -209,6 +209,8 @@ const visit = computed(() => {
               </p>
             </section>
 
+            <DealTasks :deal="deal" :readonly="!canEdit" />
+
             <!-- условия -->
             <fieldset :disabled="!canEdit" class="grid min-w-0 grid-cols-2 gap-2">
               <label class="space-y-1">

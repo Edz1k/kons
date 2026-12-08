@@ -145,7 +145,7 @@ export interface Notification {
   lead: number | null
   /** «пришло письмо» — ведёт в переписку */
   mail_thread?: number | null
-  kind: 'lead' | 'chat' | 'call' | 'mail' | 'ready' | 'system'
+  kind: 'lead' | 'chat' | 'call' | 'mail' | 'ready' | 'task' | 'system'
   text: string
   warn: boolean
   read_at: string | null
@@ -228,4 +228,14 @@ export interface MailStatus {
   connected: boolean
   lastSyncAt: string | null
   error: string | null
+}
+
+/** Задача по сделке с напоминанием (расширение crm-tasks). */
+export interface Task {
+  id: number
+  deal: number
+  text: string
+  due_at: string
+  assignee: string | null
+  done_at: string | null
 }

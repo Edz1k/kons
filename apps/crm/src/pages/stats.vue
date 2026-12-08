@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import type { Deal } from '~/types/crm'
+import type { Deal, Stage } from '~/types/crm'
+import type { Drill } from '~/utils/drill'
 import { cn } from '@brillex/shared/lib/utils'
 import { balance, money, n, plural, SOURCES, STAGES, subtotal, total } from '~/utils/crm'
+import { notes } from '~/utils/drill'
 
 /**
  * Сводка для руководителя: деньги за период, воронка, менеджеры, откуда приходят, почему теряем.
  * Деньги считаются по оплатам (что реально пришло), сделки — по дате создания.
  * Оплата приходит на сделку целиком, поэтому на товар и нанесение она делится в той же пропорции,
  * в какой они входят в сумму сделки (скидка сделки задевает обе части одинаково).
+ * Каждое окошко и строка кликабельны: справа открывается список сделок или платежей за цифрой.
  */
 const crm = useCrmStore()
 
@@ -72,7 +75,42 @@ function count<T>(rows: T[], key: (r: T) => string) {
   return Object.entries(totals).sort((a, b) => b[1] - a[1])
 }
 const sources = computed(() => count(created.value, d => SOURCES[d.source]))
+/** окошко и строка, по которым можно нажать */
+const tile = 'rounded-3xl border bg-background p-4 text-left transition hover:border-foreground/25'
+const row = '-mx-2 rounded-xl px-2 py-1 text-left transition hover:bg-muted'
 const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без причины'))
+
+// ── расшифровка окошек ──
+const drill = ref<Drill | null>(null)
+const periodName = computed(() => PERIODS.find(p => p.id === period.value)!.name.toLowerCase())
+const newest = (rows: Deal[]) => [...rows].sort((a, b) => b.date_created.localeCompare(a.date_created))
+const open = (title: string, tabs: Drill['tabs'], description = periodName.value) => (drill.value = { title, description, tabs })
+
+const showCash = () => open('Пришло денег', [{ name: 'Платежи', payments: [...payments.value].sort((a, b) => b.paid_on.localeCompare(a.paid_on)) }])
+function showCreated() {
+  return open('Новые сделки', [
+    { name: 'Все', deals: newest(created.value), note: notes.stage },
+    { name: 'В цех и дальше', deals: newest(won.value), note: notes.stage },
+    { name: 'Отказы', deals: newest(lost.value), note: notes.lost },
+  ])
+}
+function showConversion() {
+  return open('Конверсия', [
+    { name: 'Дошли до цеха', deals: newest(won.value), note: notes.stage },
+    { name: 'Отказы', deals: newest(lost.value), note: notes.lost },
+  ])
+}
+const showDebt = () => open('Должны сейчас', [{ name: 'Должники', deals: [...crm.debtors].sort((a, b) => balance(b) - balance(a)), note: notes.debt }], 'по всем готовым и закрытым заказам')
+const showStage = (stage: Stage, name: string) => open(name, [{ name, deals: newest(crm.deals.filter(d => d.stage === stage)) }], 'сейчас на этой стадии')
+function showManager(m: (typeof managers.value)[number]) {
+  open(m.name, [
+    { name: 'В работе', deals: newest(crm.deals.filter(d => d.manager === m.id && !['done', 'lost'].includes(d.stage))), note: notes.stage },
+    { name: 'Новые', deals: newest(created.value.filter(d => d.manager === m.id)), note: notes.stage },
+    { name: 'Платежи', payments: payments.value.filter(p => p.manager === m.id).sort((a, b) => b.paid_on.localeCompare(a.paid_on)) },
+  ])
+}
+const showSource = (name: string) => open(`Откуда: ${name}`, [{ name, deals: newest(created.value.filter(d => SOURCES[d.source] === name)), note: notes.stage }])
+const showReason = (name: string) => open(`Отказ: ${name}`, [{ name, deals: newest(lost.value.filter(d => (d.lost_reason || 'Без причины') === name)), note: notes.lost }])
 </script>
 
 <template>
@@ -87,7 +125,7 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
   </div>
 
   <div class="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
-    <div class="rounded-3xl bg-foreground p-4 text-background">
+    <button type="button" class="rounded-3xl bg-foreground p-4 text-left text-background transition hover:opacity-90" @click="showCash">
       <small class="text-xs text-background/60">Пришло денег</small>
       <p class="text-2xl font-black tabular-nums">
         {{ money(cash) }}
@@ -119,28 +157,28 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
           </dd>
         </div>
       </dl>
-    </div>
-    <div class="rounded-3xl border bg-background p-4">
+    </button>
+    <button type="button" :class="tile" @click="showCreated">
       <small class="text-xs text-muted-foreground">Новых сделок</small>
       <p class="text-2xl font-black tabular-nums">
         {{ created.length }}
       </p>
       <small class="text-xs text-muted-foreground">в цех и дальше: {{ won.length }}</small>
-    </div>
-    <div class="rounded-3xl border bg-background p-4">
+    </button>
+    <button type="button" :class="tile" @click="showConversion">
       <small class="text-xs text-muted-foreground">Конверсия</small>
       <p class="text-2xl font-black tabular-nums">
         {{ conversion }}%
       </p>
       <small class="text-xs text-muted-foreground">отказов: {{ lost.length }}</small>
-    </div>
-    <div class="rounded-3xl border bg-background p-4">
+    </button>
+    <button type="button" :class="tile" @click="showDebt">
       <small class="text-xs text-muted-foreground">Должны сейчас</small>
       <p class="text-2xl font-black text-primary tabular-nums">
         {{ money(debt) }}
       </p>
       <small class="text-xs text-muted-foreground">{{ crm.debtors.length }} заказов</small>
-    </div>
+    </button>
   </div>
 
   <div class="grid gap-4 lg:grid-cols-2">
@@ -149,13 +187,13 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
         Воронка сейчас
       </h2>
       <div class="space-y-2">
-        <div v-for="f in funnel" :key="f.id" class="flex items-center gap-3 text-sm">
+        <button v-for="f in funnel" :key="f.id" type="button" :class="row" class="flex w-full items-center gap-3 text-sm" @click="showStage(f.id, f.name)">
           <span class="w-28 shrink-0 truncate text-muted-foreground">{{ f.name }}</span>
           <div class="h-6 flex-1 overflow-hidden rounded-full bg-muted">
             <div :class="cn('h-full rounded-full', f.tone)" :style="{ width: `${f.count / funnelMax * 100}%` }" />
           </div>
           <b class="w-8 text-right tabular-nums">{{ f.count }}</b>
-        </div>
+        </button>
       </div>
     </section>
 
@@ -181,7 +219,7 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
           </tr>
         </thead>
         <tbody class="divide-y">
-          <tr v-for="m in managers" :key="m.id ?? 'none'">
+          <tr v-for="m in managers" :key="m.id ?? 'none'" class="cursor-pointer hover:bg-muted/60" tabindex="0" @click="showManager(m)" @keydown.enter="showManager(m)">
             <td class="py-2 font-semibold">
               {{ m.name }}
             </td>
@@ -209,8 +247,10 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
         Откуда приходят
       </h2>
       <ul class="space-y-1.5 text-sm">
-        <li v-for="[name, c] in sources" :key="name" class="flex justify-between">
-          <span>{{ name }}</span><b class="tabular-nums">{{ c }}</b>
+        <li v-for="[name, c] in sources" :key="name">
+          <button type="button" :class="row" class="flex w-full justify-between" @click="showSource(name)">
+            <span>{{ name }}</span><b class="tabular-nums">{{ c }}</b>
+          </button>
         </li>
         <li v-if="!sources.length" class="text-muted-foreground">
           За период сделок нет
@@ -223,8 +263,10 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
         Почему отказываются
       </h2>
       <ul class="space-y-1.5 text-sm">
-        <li v-for="[name, c] in reasons" :key="name" class="flex justify-between">
-          <span>{{ name }}</span><b class="tabular-nums">{{ c }}</b>
+        <li v-for="[name, c] in reasons" :key="name">
+          <button type="button" :class="row" class="flex w-full justify-between" @click="showReason(name)">
+            <span>{{ name }}</span><b class="tabular-nums">{{ c }}</b>
+          </button>
         </li>
         <li v-if="!reasons.length" class="text-muted-foreground">
           Отказов нет
@@ -232,6 +274,8 @@ const reasons = computed(() => count(lost.value, d => d.lost_reason || 'Без �
       </ul>
     </section>
   </div>
+
+  <StatsDrill v-model="drill" />
 </template>
 
 <route lang="yaml">

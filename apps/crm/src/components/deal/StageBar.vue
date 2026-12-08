@@ -16,7 +16,7 @@ const choose = (id: Stage) => changeStage(props.deal, id, () => emit('lost'))
 </script>
 
 <template>
-  <div class="scrollbar-none -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+  <div class="flex flex-wrap gap-1.5">
     <button
       v-for="(s, i) in STAGES" :key="s.id" type="button"
       :class="cn('flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold transition active:scale-[0.97]',

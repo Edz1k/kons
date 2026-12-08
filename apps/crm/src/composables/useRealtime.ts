@@ -6,11 +6,12 @@
 import { toast } from 'vue-sonner'
 import { accessToken, WS_URL } from '~/api/directus'
 
-type Collection = 'crm_deals' | 'crm_deal_items' | 'crm_payments' | 'crm_leads' | 'customer_profiles' | 'crm_notifications' | 'crm_mail_threads'
+type Collection = 'crm_deals' | 'crm_deal_items' | 'crm_payments' | 'crm_leads' | 'customer_profiles' | 'crm_notifications' | 'crm_mail_threads' | 'crm_tasks'
 
 export function useRealtime() {
   const crm = useCrmStore()
   const session = useSessionStore()
+  const router = useRouter()
   const connected = ref(false)
 
   let ws: WebSocket | null = null
@@ -22,7 +23,7 @@ export function useRealtime() {
 
   const collections = computed<Collection[]>(() => session.isProd
     ? ['crm_deals', 'crm_deal_items']
-    : ['crm_deals', 'crm_deal_items', 'crm_payments', 'crm_leads', 'customer_profiles', 'crm_notifications', 'crm_mail_threads'])
+    : ['crm_deals', 'crm_deal_items', 'crm_payments', 'crm_leads', 'customer_profiles', 'crm_notifications', 'crm_mail_threads', 'crm_tasks'])
 
   /** События приходят пачками — перечитываем коллекцию не чаще раза в 400 мс. */
   function schedule(collection: Collection) {
@@ -33,6 +34,8 @@ export function useRealtime() {
       pending.clear()
       if (todo.has('crm_deals') || todo.has('crm_deal_items') || todo.has('crm_payments'))
         await crm.loadDeals().catch(() => {})
+      if (todo.has('crm_tasks'))
+        await crm.loadTasks().catch(() => {})
       if (todo.has('crm_leads'))
         await crm.loadLeads().catch(() => {})
       if (todo.has('customer_profiles'))
@@ -43,8 +46,16 @@ export function useRealtime() {
         const before = new Set(crm.notifications.map(n => n.id))
         await crm.loadNotifications().catch(() => {})
         for (const n of crm.notifications) {
-          if (!before.has(n.id) && !n.read_at)
+          if (before.has(n.id) || n.read_at)
+            continue
+          // напоминание о задаче не исчезает само — пока его не закроют или не откроют сделку
+          if (n.kind === 'task' && n.deal) {
+            const deal = n.deal
+            toast.warning(n.text, { duration: Infinity, closeButton: true, action: { label: 'Открыть', onClick: () => router.push({ query: { ...router.currentRoute.value.query, deal } }) } })
+          }
+          else {
             n.warn ? toast.warning(n.text) : toast(n.text)
+          }
         }
       }
     }, 400)
