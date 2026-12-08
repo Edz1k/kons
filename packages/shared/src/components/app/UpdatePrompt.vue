@@ -8,10 +8,17 @@ import { watch } from 'vue'
 import { toast } from 'vue-sonner'
 
 const { needRefresh, updateServiceWorker } = useRegisterSW({
-  // проверяем обновление раз в час, пока приложение открыто
+  // проверяем обновление каждые 10 минут и каждый раз, когда приложение снова на экране:
+  // на iPhone приложение с главного экрана не перезапускается, а только «просыпается»
   onRegisteredSW(_url, registration) {
-    if (registration)
-      setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000)
+    if (!registration)
+      return
+    const check = () => registration.update().catch(() => {})
+    setInterval(check, 10 * 60 * 1000)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible')
+        check()
+    })
   },
 })
 
