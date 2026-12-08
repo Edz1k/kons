@@ -49,7 +49,7 @@ const taskOpen = ref(false)
       </button>
       <span
         v-if="task" :title="task.text"
-        :class="cn('flex min-w-0 items-center gap-1 truncate text-[11px]', taskLate(task) ? 'font-semibold text-destructive' : 'text-muted-foreground')"
+        :class="cn('flex min-w-0 items-center gap-1 truncate text-[11px]', 'font-semibold', taskLate(task) ? 'rounded-full bg-destructive px-2 py-0.5 text-white' : 'text-destructive')"
       >
         <AlarmClock class="size-3 shrink-0" /><span class="truncate">{{ taskWhen(task.due_at) }} · {{ task.text }}</span>
       </span>
