@@ -12,6 +12,9 @@ declare global {
   const ROLE_MANAGER: typeof import('./stores/session')['ROLE_MANAGER']
   const ROLE_NAME: typeof import('./stores/session')['ROLE_NAME']
   const ROLE_PRODUCTION: typeof import('./stores/session')['ROLE_PRODUCTION']
+  const SLEEP_DAYS: typeof import('./composables/useStats')['SLEEP_DAYS']
+  const STALE_DAYS: typeof import('./composables/useStats')['STALE_DAYS']
+  const WON: typeof import('./composables/useStats')['WON']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const asyncComputed: typeof import('@vueuse/core')['asyncComputed']
   const autoResetRef: typeof import('@vueuse/core')['autoResetRef']
@@ -34,6 +37,7 @@ declare global {
   const createTemplatePromise: typeof import('@vueuse/core')['createTemplatePromise']
   const createUnrefFn: typeof import('@vueuse/core')['createUnrefFn']
   const customRef: typeof import('vue')['customRef']
+  const dealCost: typeof import('./composables/useStats')['dealCost']
   const debouncedRef: typeof import('@vueuse/core')['debouncedRef']
   const debouncedWatch: typeof import('@vueuse/core')['debouncedWatch']
   const defineAsyncComponent: typeof import('vue')['defineAsyncComponent']
@@ -263,6 +267,7 @@ declare global {
   const useSpeechRecognition: typeof import('@vueuse/core')['useSpeechRecognition']
   const useSpeechSynthesis: typeof import('@vueuse/core')['useSpeechSynthesis']
   const useStageChange: typeof import('./composables/useStageChange')['useStageChange']
+  const useStats: typeof import('./composables/useStats')['useStats']
   const useStepper: typeof import('@vueuse/core')['useStepper']
   const useStorage: typeof import('@vueuse/core')['useStorage']
   const useStorageAsync: typeof import('@vueuse/core')['useStorageAsync']
@@ -318,6 +323,7 @@ declare global {
   const watchTriggerable: typeof import('@vueuse/core')['watchTriggerable']
   const watchWithFilter: typeof import('@vueuse/core')['watchWithFilter']
   const whenever: typeof import('@vueuse/core')['whenever']
+  const within: typeof import('./composables/useStats')['within']
 }
 // for type re-export
 declare global {
@@ -330,6 +336,9 @@ declare global {
   // @ts-ignore
   export type { MailFile } from './composables/useMailFiles'
   import('./composables/useMailFiles')
+  // @ts-ignore
+  export type { PeriodId, Range } from './composables/useStats'
+  import('./composables/useStats')
   // @ts-ignore
   export type { WazzupChannel, WazzupStatus } from './composables/useWazzup'
   import('./composables/useWazzup')
@@ -349,6 +358,9 @@ declare module 'vue' {
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
     readonly ROLE_PRODUCTION: UnwrapRef<typeof import('./stores/session')['ROLE_PRODUCTION']>
+    readonly SLEEP_DAYS: UnwrapRef<typeof import('./composables/useStats')['SLEEP_DAYS']>
+    readonly STALE_DAYS: UnwrapRef<typeof import('./composables/useStats')['STALE_DAYS']>
+    readonly WON: UnwrapRef<typeof import('./composables/useStats')['WON']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly asyncComputed: UnwrapRef<typeof import('@vueuse/core')['asyncComputed']>
     readonly autoResetRef: UnwrapRef<typeof import('@vueuse/core')['autoResetRef']>
@@ -371,6 +383,7 @@ declare module 'vue' {
     readonly createTemplatePromise: UnwrapRef<typeof import('@vueuse/core')['createTemplatePromise']>
     readonly createUnrefFn: UnwrapRef<typeof import('@vueuse/core')['createUnrefFn']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
+    readonly dealCost: UnwrapRef<typeof import('./composables/useStats')['dealCost']>
     readonly debouncedRef: UnwrapRef<typeof import('@vueuse/core')['debouncedRef']>
     readonly debouncedWatch: UnwrapRef<typeof import('@vueuse/core')['debouncedWatch']>
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
@@ -600,6 +613,7 @@ declare module 'vue' {
     readonly useSpeechRecognition: UnwrapRef<typeof import('@vueuse/core')['useSpeechRecognition']>
     readonly useSpeechSynthesis: UnwrapRef<typeof import('@vueuse/core')['useSpeechSynthesis']>
     readonly useStageChange: UnwrapRef<typeof import('./composables/useStageChange')['useStageChange']>
+    readonly useStats: UnwrapRef<typeof import('./composables/useStats')['useStats']>
     readonly useStepper: UnwrapRef<typeof import('@vueuse/core')['useStepper']>
     readonly useStorage: UnwrapRef<typeof import('@vueuse/core')['useStorage']>
     readonly useStorageAsync: UnwrapRef<typeof import('@vueuse/core')['useStorageAsync']>
@@ -655,5 +669,6 @@ declare module 'vue' {
     readonly watchTriggerable: UnwrapRef<typeof import('@vueuse/core')['watchTriggerable']>
     readonly watchWithFilter: UnwrapRef<typeof import('@vueuse/core')['watchWithFilter']>
     readonly whenever: UnwrapRef<typeof import('@vueuse/core')['whenever']>
+    readonly within: UnwrapRef<typeof import('./composables/useStats')['within']>
   }
 }

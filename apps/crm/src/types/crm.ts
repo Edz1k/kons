@@ -52,6 +52,18 @@ export interface DealItem {
   variant: number | null
   /** фото позиции для КП (directus_files), если товар не со склада или нужно своё */
   photo?: string | null
+  /** себестоимость за штуку (закупка + нанесение); поля нет, пока не поставлено расширение crm-stats */
+  cost?: string | number | null
+}
+
+/** Настройки CRM (одна запись, расширение crm-stats): план выручки по месяцам «2026-12». */
+export interface MonthPlan {
+  total: number
+  /** по менеджерам: id → сумма */
+  managers: Record<string, number>
+}
+export interface CrmSettings {
+  month_plans: Record<string, MonthPlan> | null
 }
 
 export interface Payment {

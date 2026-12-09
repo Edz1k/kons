@@ -2,6 +2,7 @@
 import type { Deal, DealItem, VariantOption } from '~/types/crm'
 import { Package, Plus, Search, Trash2 } from '@lucide/vue'
 import { api } from '~/api/directus'
+import { dealCost } from '~/composables/useStats'
 import { itemSum, money, n, num, paid, subtotal, TECHNIQUES, total } from '~/utils/crm'
 
 /** Позиции сделки и расчёт: количество × (цена + нанесение), скидка, оплачено, остаток. */
@@ -18,7 +19,7 @@ function value<K extends keyof DealItem>(item: DealItem, key: K) {
   return (drafts[item.id]?.[key] ?? item[key]) as DealItem[K]
 }
 
-type NumKey = 'quantity' | 'price' | 'technique_price'
+type NumKey = 'quantity' | 'price' | 'technique_price' | 'cost'
 
 // Что человек набрал в числовом поле — строкой, как есть, пока поле в фокусе.
 // Иначе Directus возвращает «100.00» посреди набора, запятая съедается, а пустое поле становится «0».
@@ -42,7 +43,8 @@ function parseNum(raw: string, int: boolean) {
 function editNum(item: DealItem, key: NumKey, raw: string | number) {
   const text = String(raw)
   typing[typingKey(item, key)] = text
-  edit(item, key, parseNum(text, key === 'quantity'))
+  // пустая себестоимость — «не внесена» (null), а не ноль: иначе сделка посчитается со 100% маржой
+  edit(item, key, key === 'cost' && !text.trim() ? null : parseNum(text, key === 'quantity'))
 }
 
 const doneNum = (item: DealItem, key: NumKey) => delete typing[typingKey(item, key)]
@@ -72,6 +74,14 @@ const liveDeal = computed(() => ({
   ...props.deal,
   items: (props.deal.items ?? []).map(i => ({ ...i, ...drafts[i.id] })),
 }))
+/** в базе есть поле «себестоимость» (расширение crm-stats) — без него поле ввода не показываем */
+const hasCost = computed(() => (props.deal.items ?? []).some(i => 'cost' in i))
+/** прибыль по сделке — когда себестоимость внесена у всех позиций */
+const profit = computed(() => {
+  const cost = dealCost(liveDeal.value)
+  const sum = total(liveDeal.value)
+  return cost === null || !sum ? null : { sum: sum - cost, pct: Math.round((sum - cost) / sum * 100) }
+})
 
 // ── товар со склада ────────────────────────────────────────────────────
 const pickFor = ref<DealItem | null>(null)
@@ -158,6 +168,10 @@ async function choose(v: VariantOption) {
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Нанесение, ₸/шт</span>
               <Input :model-value="numText(item, 'technique_price')" :readonly="readonly" inputmode="decimal" placeholder="0" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'technique_price', v)" @blur="doneNum(item, 'technique_price')" />
             </label>
+            <label v-if="hasCost && (!readonly || n(item.cost))" class="space-y-1" title="Закупка товара и расходы на нанесение за штуку. Клиенту и в КП не показывается">
+              <span class="text-[11px] font-semibold text-muted-foreground uppercase">Себестоимость, ₸/шт</span>
+              <Input :model-value="numText(item, 'cost')" :readonly="readonly" inputmode="decimal" placeholder="не внесена" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'cost', v)" @blur="doneNum(item, 'cost')" />
+            </label>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <ItemPhoto :item="item" :deal-id="deal.id" :readonly="readonly" />
@@ -199,6 +213,9 @@ async function choose(v: VariantOption) {
       </div>
       <div class="mt-1 flex justify-between text-lg font-black">
         <span>Итого</span><span class="tabular-nums">{{ money(total(liveDeal)) }}</span>
+      </div>
+      <div v-if="profit" class="flex justify-between text-sm text-background/70" title="Итого минус себестоимость позиций">
+        <span>Прибыль</span><span class="tabular-nums" :class="profit.pct < 20 ? 'text-red-400' : 'text-emerald-400'">{{ money(profit.sum) }} · {{ profit.pct }}%</span>
       </div>
       <div v-if="deal.payments" class="mt-2 flex justify-between border-t border-background/15 pt-2 text-sm">
         <span class="text-background/70">Оплачено {{ money(paid(deal)) }}</span>

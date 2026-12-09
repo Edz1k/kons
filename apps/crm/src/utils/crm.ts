@@ -60,7 +60,10 @@ export function shortMoney(v: number) {
 
 // ── даты и люди ────────────────────────────────────────────────────────
 
-export const today = () => new Date().toISOString().slice(0, 10)
+/** Сегодня по Алматы (YYYY-MM-DD). toISOString дал бы дату по UTC — с полуночи до 5 утра это вчера. */
+const ALMATY_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty', year: 'numeric', month: '2-digit', day: '2-digit' })
+export const dayOf = (d: Date) => ALMATY_DAY.format(d)
+export const today = () => dayOf(new Date())
 export const isLate = (d: Pick<Deal, 'deadline' | 'stage'>) => Boolean(d.deadline && d.deadline < today() && !['done', 'lost'].includes(d.stage))
 
 export function fdate(s: string | null | undefined) {
