@@ -113,7 +113,9 @@ async function create() {
                 <b class="block truncate text-sm">{{ c.company_name || `Клиент #${c.id}` }}</b>
                 <small class="block truncate text-xs text-muted-foreground">{{ [c.contact_name, c.phone, c.instagram && `@${c.instagram}`].filter(Boolean).join(' · ') || 'без контактов' }}</small>
               </span>
-              <span v-if="c.manager && c.manager !== session.me?.id" class="shrink-0 text-xs text-muted-foreground">{{ crm.staffName(c.manager) }}</span>
+              <!-- свой клиент — «Ваш» зелёным, чужой — имя менеджера -->
+              <span v-if="c.manager === session.me?.id" class="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">Ваш</span>
+              <span v-else-if="c.manager" class="shrink-0 text-xs text-muted-foreground">{{ crm.staffName(c.manager) }}</span>
             </button>
           </li>
           <li v-if="!found.length" class="px-3 py-2.5 text-sm text-muted-foreground">
