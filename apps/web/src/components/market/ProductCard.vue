@@ -52,6 +52,8 @@ const visibleColorOptions = computed(() => {
         variantId: String(variant.id),
         label,
         hex: variant.color?.hex,
+        thumb: variantThumb(variant),
+        stock: variantAvailableStock(variant),
       }
     })
 
@@ -69,7 +71,7 @@ const visibleColorOptions = computed(() => {
   return Array.from(uniqueOptions.values())
 })
 
-const colorPreviewOptions = computed(() => visibleColorOptions.value.slice(0, 6))
+const colorPreviewOptions = computed(() => visibleColorOptions.value.slice(0, 5))
 const hiddenColorsCount = computed(() => Math.max(visibleColorOptions.value.length - colorPreviewOptions.value.length, 0))
 
 const activeVariant = computed(() => {
@@ -228,6 +230,14 @@ function formatPrice(v?: string | number) {
   return new Intl.NumberFormat('ru-RU').format(n)
 }
 
+// маленькое фото цвета вместо кружка — как в каталогах поставщиков
+function variantThumb(variant: NonNullable<Product['product_variants']>[number]) {
+  const id = sortImages(variant.images)?.[0]?.directus_files_id
+  if (id)
+    return fileUrl(id, { width: IMAGE_WIDTH.thumb })
+  return variant.external_images_urls?.find(Boolean) ?? null
+}
+
 function getColorOptionStyle(hex?: string) {
   if (!hex)
     return { background: 'linear-gradient(135deg, #f8fafc 0%, #cbd5e1 100%)' }
@@ -345,24 +355,28 @@ function resetVariantPreview() {
           {{ visibleColorOptions.length === 1 ? '1 цвет' : `${visibleColorOptions.length} цветов` }}
         </div>
 
-        <div class="flex shrink-0 items-center">
+        <div class="flex shrink-0 items-center gap-1">
           <span
             v-for="option in colorPreviewOptions"
             :key="option.key"
             role="button"
             tabindex="0"
-            class="h-5 w-5 cursor-pointer border border-white/70 rounded-full shadow-xs ring-1 ring-black/10 transition-transform focus:z-10 hover:z-10 -ml-1 first:ml-0 focus:scale-125 hover:scale-125 focus:outline-hidden focus:ring-2 focus:ring-white/80"
-            :class="previewVariantId === option.variantId ? 'z-10 scale-125' : ''"
-            :style="getColorOptionStyle(option.hex)"
-            :title="option.label"
-            :aria-label="option.label"
+            class="group/swatch relative size-9 cursor-pointer rounded-lg bg-white ring-1 ring-black/10 transition focus:outline-hidden hover:ring-2 hover:ring-primary focus:ring-2 focus:ring-primary"
+            :class="previewVariantId === option.variantId ? 'ring-2 ring-primary' : ''"
+            :aria-label="isPartnerProduct ? option.label : `${option.label}: ${formatPrice(option.stock)} шт в наличии`"
             @mouseenter="previewVariant(option.variantId)"
             @focus="previewVariant(option.variantId)"
-          />
+          >
+            <img v-if="option.thumb" :src="option.thumb" :alt="option.label" class="size-full rounded-lg object-cover" loading="lazy">
+            <span v-else class="block size-full rounded-lg" :style="getColorOptionStyle(option.hex)" />
+            <span class="pointer-events-none absolute bottom-full right-0 z-20 mb-1.5 hidden whitespace-nowrap rounded-lg bg-black px-2 py-1 text-xs text-white font-medium shadow-lg group-hover/swatch:block group-focus/swatch:block">
+              {{ option.label }}<template v-if="!isPartnerProduct"> · {{ formatPrice(option.stock) }} шт</template>
+            </span>
+          </span>
 
           <span
             v-if="hiddenColorsCount"
-            class="h-5 min-w-5 border border-white/40 rounded-full bg-black/70 px-1.5 text-center text-[10px] text-white font-semibold leading-5 ring-1 ring-black/10 -ml-1"
+            class="h-9 min-w-9 rounded-lg bg-black/70 px-1.5 text-center text-xs text-white font-semibold leading-9 ring-1 ring-black/10"
             :title="`Еще ${hiddenColorsCount}`"
           >
             +{{ hiddenColorsCount }}

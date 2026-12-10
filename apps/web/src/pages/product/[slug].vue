@@ -298,6 +298,18 @@ function getColorStyle(variant: ProductVariant) {
   return { background: '#ccc' }
 }
 
+// маленькое фото цвета вместо кружка
+function getVariantThumb(variant: ProductVariant) {
+  const id = sortImages(variant.images)?.[0]?.directus_files_id
+  if (id)
+    return fileUrl(id, { width: IMAGE_WIDTH.thumb })
+  return variant.external_images_urls?.find(Boolean) ?? null
+}
+
+function formatQty(value: number) {
+  return new Intl.NumberFormat('ru-RU').format(value)
+}
+
 function getVariantLabel(variant: ProductVariant) {
   return variant.color?.name
     ?? variant.variation_description
@@ -743,19 +755,25 @@ watch(slug, (value) => {
                   v-for="variant in variants"
                   :key="variant.id"
                   type="button"
-                  class="group relative h-8 min-w-8 border rounded-full px-2 transition"
-                  :style="getColorStyle(variant)"
+                  class="group relative size-14 rounded-xl bg-white p-0.5 ring-1 transition"
                   :class="currentVariant?.id === variant.id
-                    ? 'border-black scale-110'
-                    : 'border-black/20'"
-                  :title="getVariantLabel(variant)"
+                    ? 'ring-2 ring-black'
+                    : 'ring-black/15 hover:ring-black/40'"
+                  :aria-label="`${getVariantLabel(variant)}: ${formatQty(variantAvailableStock(variant))} шт в наличии`"
                   @click="selectVariant(variant)"
                 >
-                  <span
-                    v-if="!variant.color?.hex"
-                    class="absolute left-1/2 top-full z-10 mt-2 hidden whitespace-nowrap rounded-lg bg-black px-2 py-1 text-xs text-white group-hover:block -translate-x-1/2"
+                  <img
+                    v-if="getVariantThumb(variant)"
+                    :src="getVariantThumb(variant)!"
+                    :alt="getVariantLabel(variant)"
+                    class="size-full rounded-[10px] object-cover"
+                    :class="variantAvailableStock(variant) ? '' : 'opacity-40'"
+                    loading="lazy"
                   >
-                    {{ getVariantLabel(variant) }}
+                  <span v-else class="block size-full rounded-[10px]" :style="getColorStyle(variant)" />
+                  <!-- при наведении: цвет и сколько штук есть на складе -->
+                  <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden whitespace-nowrap rounded-lg bg-black px-2.5 py-1.5 text-xs text-white font-medium shadow-lg group-hover:block group-focus-visible:block -translate-x-1/2">
+                    {{ getVariantLabel(variant) }} · {{ variantAvailableStock(variant) ? `${formatQty(variantAvailableStock(variant))} шт в наличии` : 'нет в наличии' }}
                   </span>
                 </button>
               </div>
