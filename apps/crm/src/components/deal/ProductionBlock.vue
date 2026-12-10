@@ -130,10 +130,10 @@ async function confirmReady() {
           <DialogTitle>№{{ deal.number }} готов</DialogTitle>
           <DialogDescription>Сколько сделано по каждой позиции. Если меньше заказанного — менеджер увидит пометку.</DialogDescription>
         </DialogHeader>
-        <form class="space-y-3" @submit.prevent="confirmReady">
+        <form class="min-w-0 space-y-3" @submit.prevent="confirmReady">
           <div v-for="(item, i) in deal.items" :key="item.id" class="flex items-center gap-3">
             <span class="min-w-0 flex-1 text-sm">
-              <b class="block truncate">{{ item.name || `Позиция ${i + 1}` }}</b>
+              <b class="block break-words">{{ item.name || `Позиция ${i + 1}` }}</b>
               <small class="text-xs text-muted-foreground">заказано {{ num(item.quantity) }} шт<template v-if="item.technique"> · {{ item.technique }}</template></small>
             </span>
             <Input v-model.number="quantities[i]" inputmode="numeric" class="h-11 w-24 text-center text-base font-bold tabular-nums" />
