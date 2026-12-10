@@ -91,3 +91,13 @@ export async function cancelReservation(token: string, id: number) {
 
   return response.data
 }
+
+/** Заказ по всем активным резервам: сервер отдаёт его менеджеру клиента в CRM. */
+export async function placeOrder(token: string, comment = '') {
+  const response = await directusRequest<DirectusResponse<{ ok: boolean, number: number | null, count: number }>>(
+    '/crm/order',
+    { method: 'POST', token, body: { comment } },
+  )
+
+  return response.data
+}

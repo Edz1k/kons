@@ -3,7 +3,7 @@ import type { Product, ProductVariant } from '~/types/product'
 import type { Reservation, ReservationStatus } from '~/types/reservation'
 import { computed } from 'vue'
 import { fileUrl, IMAGE_WIDTH } from '~/services/directus'
-import { isReservationActive } from '~/stores/reservations'
+import { isReservationActive, isReservationOrdered } from '~/stores/reservations'
 import { formatTimeLeft } from '~/utils/stock'
 
 const props = defineProps<{
@@ -43,6 +43,7 @@ const variant = computed<ProductVariant | null>(() => {
 })
 
 const isActive = computed(() => isReservationActive(props.reservation, props.now))
+const isOrdered = computed(() => isReservationOrdered(props.reservation))
 
 const statusLabel = computed(() => {
   if (props.reservation.status === 'active' && !isActive.value)
@@ -135,6 +136,13 @@ const totalPrice = computed(() => {
         </span>
 
         <span
+          v-if="isOrdered"
+          class="rounded-full bg-emerald-500/10 px-3 py-1 text-xs text-emerald-700 font-semibold"
+        >
+          {{ reservation.manager_note }}
+        </span>
+
+        <span
           v-if="isActive && timeLeft"
           class="text-xs text-slate-500"
         >
@@ -170,7 +178,7 @@ const totalPrice = computed(() => {
       </div>
 
       <div
-        v-if="reservation.manager_note"
+        v-if="reservation.manager_note && !isOrdered"
         class="mt-2 rounded-2xl bg-slate-50 px-3 py-2 text-sm text-slate-600"
       >
         Менеджер: {{ reservation.manager_note }}
@@ -178,7 +186,7 @@ const totalPrice = computed(() => {
     </div>
 
     <button
-      v-if="isActive"
+      v-if="isActive && !isOrdered"
       type="button"
       class="w-full shrink-0 border border-slate-200 rounded-2xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto disabled:cursor-not-allowed hover:bg-slate-50 disabled:opacity-60"
       :disabled="busy"

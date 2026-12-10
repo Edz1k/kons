@@ -21,6 +21,7 @@ const {
 const {
   activeItems: activeReservations,
   historyItems: pastReservations,
+  orderableItems: orderableReservations,
   loading: reservationsLoading,
   saving: reservationsSaving,
   now: reservationsNow,
@@ -62,6 +63,38 @@ onMounted(async () => {
 
   await reservationsStore.load(true)
 })
+
+// ── заказ по резервам: уходит менеджеру клиента в CRM ──────────────────
+const orderComment = ref('')
+const orderMessage = ref('')
+
+const orderTotal = computed(() => orderableReservations.value.reduce(
+  (sum, r) => sum + (Number(r.price_at_reserve ?? 0) || 0) * r.quantity,
+  0,
+))
+
+/** Из «Directus 400: {"errors":[{"message":"…"}]}» достаём сам текст. */
+function errorText(e: unknown, fallback: string) {
+  const raw = e instanceof Error ? e.message : ''
+  const match = raw.match(/"message":"((?:[^"\\]|\\.)*)"/)
+  return match ? JSON.parse(`"${match[1]}"`) as string : fallback
+}
+
+async function placeOrder() {
+  reservationError.value = ''
+  orderMessage.value = ''
+
+  try {
+    const result = await reservationsStore.placeOrder(orderComment.value.trim())
+    orderComment.value = ''
+    orderMessage.value = result?.number
+      ? `Заказ №${result.number} оформлен. Менеджер свяжется с вами в ближайшее время.`
+      : 'Заказ оформлен. Менеджер свяжется с вами в ближайшее время.'
+  }
+  catch (e) {
+    reservationError.value = errorText(e, 'Не удалось оформить заказ, попробуйте ещё раз')
+  }
+}
 
 async function cancelReservation(id: number) {
   reservationError.value = ''
@@ -247,6 +280,48 @@ async function logout() {
             :busy="reservationsSaving"
             @cancel="cancelReservation"
           />
+        </div>
+
+        <p
+          v-if="orderMessage"
+          class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+        >
+          {{ orderMessage }}
+        </p>
+
+        <div
+          v-if="orderableReservations.length"
+          class="mt-5 border border-primary/30 rounded-[24px] bg-primary/5 p-5 md:p-6"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div class="text-lg font-black">
+                Определились с товаром?
+              </div>
+              <p class="mt-1 text-sm text-slate-600 leading-6">
+                {{ orderableReservations.length === 1 ? '1 позиция' : `Позиций: ${orderableReservations.length}` }}<template v-if="orderTotal">
+                  на {{ new Intl.NumberFormat('ru-RU').format(orderTotal) }} ₸
+                </template>. Заказ получит ваш менеджер и свяжется, чтобы согласовать нанесение и оплату.
+              </p>
+            </div>
+          </div>
+
+          <textarea
+            v-model="orderComment"
+            rows="2"
+            maxlength="1000"
+            class="mt-4 w-full border border-slate-200 rounded-2xl bg-white px-4 py-3 text-sm outline-hidden transition focus:border-primary focus:ring-2 focus:ring-primary/10"
+            placeholder="Комментарий к заказу: логотип, сроки, доставка (необязательно)"
+          />
+
+          <button
+            type="button"
+            class="mt-3 w-full rounded-2xl bg-primary px-5 py-3.5 text-base text-white font-semibold transition sm:w-auto disabled:cursor-not-allowed disabled:opacity-60 hover:opacity-90"
+            :disabled="reservationsSaving"
+            @click="placeOrder"
+          >
+            {{ reservationsSaving ? 'Оформляем…' : 'Оформить заказ' }}
+          </button>
         </div>
 
         <div v-if="pastReservations.length" class="mt-8">

@@ -5,6 +5,7 @@ import {
   cancelReservation,
   createReservation,
   fetchMyReservations,
+  placeOrder as placeOrderRequest,
 } from '~/services/reservations'
 import { useAuthStore } from '~/stores/auth'
 
@@ -25,6 +26,11 @@ export function isReservationExpired(reservation: Reservation, now = Date.now())
     return false
 
   return expiresAt <= now
+}
+
+/** Резерв уже ушёл менеджеру в заказ (сервер пишет «В заказе №…» в заметку). */
+export function isReservationOrdered(reservation: Reservation) {
+  return (reservation.manager_note ?? '').startsWith('В заказе')
 }
 
 export function isReservationActive(reservation: Reservation, now = Date.now()) {
@@ -55,6 +61,11 @@ export const useReservationsStore = defineStore('reservations', () => {
 
   const activeItems = computed(() =>
     items.value.filter(reservation => isReservationActive(reservation, now.value)),
+  )
+
+  /** Активные резервы, которые ещё не отправлены в заказ. */
+  const orderableItems = computed(() =>
+    activeItems.value.filter(reservation => !isReservationOrdered(reservation)),
   )
 
   const historyItems = computed(() =>
@@ -212,6 +223,30 @@ export const useReservationsStore = defineStore('reservations', () => {
     }
   }
 
+  async function placeOrder(comment = '') {
+    const token = await requireToken()
+
+    if (!token)
+      throw new Error('Войдите в аккаунт, чтобы оформить заказ')
+
+    saving.value = true
+    error.value = ''
+
+    try {
+      const result = await placeOrderRequest(token, comment)
+      await load(true)
+
+      return result
+    }
+    catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+      throw e
+    }
+    finally {
+      saving.value = false
+    }
+  }
+
   function reset() {
     items.value = []
     initialized.value = false
@@ -227,6 +262,8 @@ export const useReservationsStore = defineStore('reservations', () => {
     now,
     activeItems,
     historyItems,
+    orderableItems,
+    placeOrder,
     reservationForVariant,
     reservationsForProduct,
     myReservedQty,

@@ -3,6 +3,10 @@
  *
  *   POST /crm/site-lead   форма сайта — без входа, только с адресов сайта, не чаще 5 заявок за 10 минут с IP,
  *                         скрытое поле-ловушка website для ботов
+ *   POST /crm/order       клиент из личного кабинета сайта оформляет заказ по своим активным резервам:
+ *                         у клиента есть менеджер — сразу сделка на него (позиции = резервы) и уведомление,
+ *                         менеджера нет — заявка во «Входящие» для всех. Резервы помечаются «В заказе», повторно
+ *                         один и тот же резерв в заказ не уходит
  *   POST /crm/clients     сотрудник CRM заводит клиента вручную (звонок, другой сайт). Напрямую в базу менеджер
  *                         писать не может: у сотрудников есть и политика покупателя сайта, а она разрешает создать
  *                         только свой профиль. Здесь: тот же телефон/Instagram — отдаём найденного (ничьего
@@ -184,6 +188,79 @@ export default {
         return fail(res, 500, 'Не удалось принять заявку')
       }
     })
+    // ── заказ из личного кабинета ─────────────────────────────────────────
+    const ORDERED = 'В заказе'
+    router.post('/order', async (req, res) => {
+      try {
+        const me = req.accountability?.user
+        if (!me)
+          return fail(res, 401, 'Войдите в аккаунт, чтобы оформить заказ')
+        const comment = str(req.body?.comment, 1000)
+
+        const profile = await database('customer_profiles').where({ user: me }).first('id', 'company_name', 'contact_name', 'phone', 'manager')
+        if (!profile)
+          return fail(res, 400, 'Заполните профиль: компанию и телефон')
+
+        const rows = await database('reservations as r')
+          .leftJoin('products as p', 'p.id', 'r.product')
+          .leftJoin('product_variants as v', 'v.id', 'r.variant')
+          .leftJoin('colors as c', 'c.id', 'v.color')
+          .where('r.user', me)
+          .andWhere('r.status', 'active')
+          .andWhere('r.expires_at', '>', new Date())
+          .andWhere(q => q.whereNull('r.manager_note').orWhere('r.manager_note', 'not like', `${ORDERED}%`))
+          .orderBy('r.id')
+          .select('r.id', 'r.variant', 'r.quantity', 'r.price_at_reserve', 'r.customer_comment', 'p.title', 'p.price', 'c.name as color')
+        if (!rows.length)
+          return fail(res, 400, 'Нет резервов для заказа — сначала зарезервируйте товар')
+
+        const lineName = r => [r.title ?? 'Товар', r.color].filter(Boolean).join(', ')
+        const price = r => Number(r.price_at_reserve ?? r.price ?? 0) || 0
+        const lines = rows.map(r => `${lineName(r)} — ${r.quantity} шт.`)
+        const title = rows.length === 1 ? `Заказ с сайта: ${lineName(rows[0])}` : `Заказ с сайта: ${rows.length} позиции`
+        const client = profile.company_name || profile.contact_name || profile.phone || 'Клиент сайта'
+        const schema = await getSchema()
+
+        let number = null
+        if (profile.manager) {
+          // от имени системы: срабатывают правила CRM (история, заявка складу) и обновление в реальном времени
+          const deals = new services.ItemsService('crm_deals', { schema, knex: database })
+          const items = new services.ItemsService('crm_deal_items', { schema, knex: database })
+          const dealId = await deals.createOne({ title: title.slice(0, 250), client: profile.id, manager: profile.manager, stage: 'new', source: 'site' })
+          for (const [i, r] of rows.entries())
+            await items.createOne({ deal: dealId, sort: i + 1, name: lineName(r).slice(0, 250), quantity: r.quantity, price: price(r), variant: r.variant })
+          const note = [comment, ...rows.map(r => r.customer_comment).filter(Boolean)].filter(Boolean).join('\n')
+          if (note)
+            await database('crm_deal_log').insert({ deal: dealId, text: `Комментарий клиента: ${note}`.slice(0, 1000) })
+          const deal = await database('crm_deals').where({ id: dealId }).first('number')
+          number = deal?.number ?? null
+          await database('crm_notifications').insert({
+            recipient: profile.manager,
+            deal: dealId,
+            kind: 'lead',
+            text: `Заказ с сайта №${number} от ${client}: ${lines.join('; ')}`.slice(0, 250),
+          })
+        }
+        else {
+          await database('crm_leads').insert({
+            source: 'site',
+            sender: [client, profile.phone].filter(Boolean).join(', '),
+            text: [`Заказ из личного кабинета (товар в резерве):`, ...lines, comment].filter(Boolean).join('\n'),
+            company: profile.company_name || null,
+            client: profile.id,
+            manager: null,
+          })
+        }
+
+        await database('reservations').whereIn('id', rows.map(r => r.id)).update({ manager_note: number ? `${ORDERED} №${number}` : ORDERED })
+        return res.status(201).json({ data: { ok: true, number, count: rows.length } })
+      }
+      catch (error) {
+        logger.error(error, '[crm] order')
+        return fail(res, 500, 'Не удалось оформить заказ, попробуйте ещё раз или напишите нам в WhatsApp')
+      }
+    })
+
     // ── клиент вручную ────────────────────────────────────────────────────
     const CLIENT_FIELDS = ['id', 'user', 'company_name', 'contact_name', 'phone', 'instagram', 'email', 'manager', 'discount_percent', 'price_group', 'crm_note', 'date_created']
     router.post('/clients', async (req, res) => {
