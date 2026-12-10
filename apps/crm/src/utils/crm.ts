@@ -13,7 +13,7 @@ export const STAGES: { id: Exclude<Stage, 'lost'>, name: string, short: string, 
 export const STAGE_NAME: Record<Stage, string> = { ...Object.fromEntries(STAGES.map(s => [s.id, s.name])), lost: 'Отказ' } as Record<Stage, string>
 export const ACTIVE_STAGES: Stage[] = ['new', 'calc', 'mock', 'pay', 'prod', 'ready']
 
-export const SOURCES: Record<Source, string> = { wa: 'WhatsApp', ig: 'Instagram', tg: 'Telegram', site: 'Сайт', call: 'Звонок', mail: 'Почта' }
+export const SOURCES: Record<Source, string> = { wa: 'WhatsApp', ig: 'Instagram', tg: 'Telegram', site: 'Сайт', call: 'Звонок', mail: 'Почта', regular: 'Постоянный клиент' }
 export const MOCKUPS: Record<Mockup, { name: string, cls: string }> = {
   none: { name: 'Нет макета', cls: '' },
   wait: { name: 'Макет на согласовании', cls: 'bg-warning/10 text-warning' },

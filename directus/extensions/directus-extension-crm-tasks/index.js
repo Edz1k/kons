@@ -36,22 +36,30 @@ export default ({ filter, action, schedule }, { services, getSchema, database: r
   const log = (db, deal, text, user) => db('crm_deal_log').insert({ deal, text: clip(text, 1000), user_created: user ?? null })
 
   // ── таблица и права ────────────────────────────────────────────────────
-  /** Уведомления принимают только известные виды — добавляем «task». */
-  async function allowTaskKind() {
-    const row = await rootDb('pg_constraint').where({ conname: 'crm_notifications_kind_check' }).first(rootDb.raw('pg_get_constraintdef(oid) as def'))
-    if (!row || row.def.includes('\'task\''))
+  /**
+   * Поле с проверкой «одно из списка» (CHECK … IN (…)): дописывает новое значение, если его ещё нет.
+   * DDL не принимает параметры, поэтому значения подставляются как есть — только [a-z_].
+   */
+  async function allowValue(table, column, constraint, value) {
+    const row = await rootDb('pg_constraint').where({ conname: constraint }).first(rootDb.raw('pg_get_constraintdef(oid) as def'))
+    if (!row || row.def.includes(`'${value}'`))
       return
-    const kinds = [...row.def.matchAll(/'([a-z_]+)'/g)].map(m => m[1])
-    kinds.push('task')
+    const values = [...row.def.matchAll(/'([a-z_]+)'/g)].map(m => m[1])
+    values.push(value)
+    if (!values.every(v => /^[a-z_]+$/.test(v)) || !/^[a-z_]+$/.test(table + column + constraint))
+      return
     await rootDb.transaction(async (trx) => {
-      await trx.raw('alter table crm_notifications drop constraint crm_notifications_kind_check')
-      await trx.raw(`alter table crm_notifications add constraint crm_notifications_kind_check check (kind in (${kinds.map(k => `'${k}'`).join(', ')}))`)
+      await trx.raw(`alter table ${table} drop constraint ${constraint}`)
+      await trx.raw(`alter table ${table} add constraint ${constraint} check (${column} in (${values.map(v => `'${v}'`).join(', ')}))`)
     })
-    logger.info('[crm-tasks] уведомления: добавлен вид task')
+    logger.info(`[crm-tasks] ${table}.${column}: добавлено значение ${value}`)
   }
 
   async function ensureSchema() {
-    await allowTaskKind()
+    // уведомления о задачах
+    await allowValue('crm_notifications', 'kind', 'crm_notifications_kind_check', 'task')
+    // «Откуда» в сделке: постоянный клиент
+    await allowValue('crm_deals', 'source', 'crm_deals_source_check', 'regular')
     const schema = await getSchema()
     if (!schema.collections.crm_tasks) {
       await new services.CollectionsService({ schema, knex: rootDb }).createOne({

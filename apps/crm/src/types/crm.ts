@@ -1,6 +1,6 @@
 export type Role = 'head' | 'mgr' | 'prod'
 export type Stage = 'new' | 'calc' | 'mock' | 'pay' | 'prod' | 'ready' | 'done' | 'lost'
-export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail'
+export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail' | 'regular'
 export type Mockup = 'none' | 'wait' | 'ok'
 export type PrState = 'queue' | 'work' | 'done'
 
