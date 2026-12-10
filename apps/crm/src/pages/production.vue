@@ -25,7 +25,7 @@ const groups = computed(() => [
 
 <template>
   <div :class="cn('grid gap-6 lg:gap-4', groups.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2')">
-    <section v-for="g in groups" :key="g.id">
+    <section v-for="g in groups" :key="g.id" class="min-w-0">
       <h2 class="mb-2 flex items-center gap-2 text-sm font-bold">
         {{ g.name }}
         <span class="rounded-full bg-muted px-2 text-xs text-muted-foreground">{{ g.deals.length }}</span>
@@ -33,7 +33,7 @@ const groups = computed(() => [
       <div class="grid gap-2">
         <RouterLink
           v-for="d in g.deals" :key="d.id" :to="{ path: route.path, query: { deal: d.id } }"
-          :class="cn('block rounded-2xl border bg-background p-4 transition active:scale-[0.99]', g.id === 'work' && 'border-primary/40', g.id === 'done' && 'opacity-70')"
+          :class="cn('block min-w-0 rounded-2xl border bg-background p-4 transition active:scale-[0.99]', g.id === 'work' && 'border-primary/40', g.id === 'done' && 'opacity-70')"
         >
           <div class="flex items-center gap-2 text-xs text-muted-foreground">
             <b class="text-foreground">№{{ d.number }}</b>
@@ -44,7 +44,7 @@ const groups = computed(() => [
           <b class="mt-1 block leading-snug">{{ d.title || crm.clientName(d.client) }}</b>
           <small class="text-xs text-muted-foreground">{{ crm.clientName(d.client) }} · {{ num(units(d)) }} шт</small>
           <ul class="mt-2 space-y-0.5 text-sm text-foreground/80">
-            <li v-for="i in d.items" :key="i.id" class="truncate">
+            <li v-for="i in d.items" :key="i.id" class="break-words">
               {{ i.name || 'Позиция' }} — {{ num(i.quantity) }} шт<template v-if="i.technique">
                 · <span class="font-semibold">{{ i.technique }}</span>
               </template>
