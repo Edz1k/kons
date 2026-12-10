@@ -57,6 +57,7 @@ declare global {
   const isRef: typeof import('vue')['isRef']
   const isReservationActive: typeof import('./stores/reservations')['isReservationActive']
   const isReservationExpired: typeof import('./stores/reservations')['isReservationExpired']
+  const isReservationOrdered: typeof import('./stores/reservations')['isReservationOrdered']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const markRaw: typeof import('vue')['markRaw']
   const nextTick: typeof import('vue')['nextTick']
@@ -391,6 +392,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isReservationActive: UnwrapRef<typeof import('./stores/reservations')['isReservationActive']>
     readonly isReservationExpired: UnwrapRef<typeof import('./stores/reservations')['isReservationExpired']>
+    readonly isReservationOrdered: UnwrapRef<typeof import('./stores/reservations')['isReservationOrdered']>
     readonly makeDestructurable: UnwrapRef<typeof import('@vueuse/core')['makeDestructurable']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
