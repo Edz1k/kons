@@ -211,7 +211,7 @@ async function choose(v: VariantOption) {
     <DealKp v-if="!readonly && deal.items?.length" :deal="deal" />
 
     <Dialog v-model:open="pickOpen">
-      <DialogContent class="sm:max-w-md">
+      <DialogContent class="flex max-h-[85dvh] flex-col sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Товар со склада</DialogTitle>
           <DialogDescription>Позиция будет знать остаток на складе, а «Собрать со склада» создаст заявку кладовщику</DialogDescription>
@@ -220,7 +220,8 @@ async function choose(v: VariantOption) {
           <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input v-model="q" type="search" class="h-11 pl-9" placeholder="Название, цвет, артикул, штрихкод" />
         </div>
-        <ul class="max-h-80 divide-y overflow-y-auto rounded-xl border">
+        <!-- список занимает всю оставшуюся высоту окна и прокручивается пальцем (на iPhone раньше упирался в 3 позиции) -->
+        <ul class="min-h-0 flex-1 touch-pan-y divide-y overflow-y-auto overscroll-contain rounded-xl border">
           <li v-for="v in found" :key="v.id">
             <button type="button" class="group flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted focus-visible:bg-muted" :title="variantLabel(v)" @click="choose(v)">
               <span class="min-w-0 flex-1">
