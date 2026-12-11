@@ -94,6 +94,28 @@ function optionalInt(value, label) {
   return n
 }
 
+/** Пересчёт «в резерве» у вариантов — то же, что делает расширение reservations, но внутри транзакции. */
+async function recalcReserved(db, variantIds) {
+  const ids = [...new Set(variantIds.filter(Boolean))]
+  if (!ids.length)
+    return
+  await db.raw(`
+    update product_variants v set
+      reserved_qty = coalesce((select sum(r.quantity) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now()), 0),
+      reserved_until = (select min(r.expires_at) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now())
+    where v.id = any(?)`, [ids])
+}
+
+/** Резервы сайта по сделке («В заказе №…»): склад выдал — confirmed, отказ — cancelled. Товар перестаёт числиться в резерве. */
+async function closeOrderReservations(db, dealNumber, status, user = null) {
+  const rows = await db('reservations').where({ status: 'active', manager_note: `В заказе №${dealNumber}` }).select('id', 'variant')
+  if (!rows.length)
+    return 0
+  await db('reservations').whereIn('id', rows.map(r => r.id)).update({ status, resolved_at: new Date(), resolved_by: user })
+  await recalcReserved(db, rows.map(r => r.variant))
+  return rows.length
+}
+
 function id(value) {
   const n = Number(value)
   if (!Number.isInteger(n) || n <= 0 || n > 2_147_483_647)
@@ -266,6 +288,10 @@ export default {
         const units = lines.reduce((a, l) => a + l.quantity, 0)
         for (const deal of deals) {
           await trx('crm_deal_log').insert({ deal: deal.id, text: `Склад выдал товар: ${lines.length} поз., ${units} шт`, user_created: user })
+          // заказ с сайта: товар со склада ушёл — резерв клиента закрыт, в «резерве» на сайте он больше не числится
+          const closed = await closeOrderReservations(trx, deal.number, 'confirmed', user)
+          if (closed)
+            await trx('crm_deal_log').insert({ deal: deal.id, text: `Резерв клиента на сайте снят: ${closed} поз.`, user_created: user })
           if (deal.manager)
             await trx('crm_notifications').insert({ recipient: deal.manager, deal: deal.id, kind: 'system', text: `№${deal.number}: склад выдал товар в цех (${units} шт)` })
         }

@@ -71,6 +71,31 @@ const phoneKeys = s => String(s ?? '').split(/[,;]/).map(x => digits(x).slice(-1
 const igKeys = s => String(s ?? '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^@/, '')).filter(x => x.length > 1)
 const money = n => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} ₸`
 
+/** Пересчёт «в резерве» у вариантов — то же, что делает расширение reservations, но внутри транзакции. */
+async function recalcReserved(db, variantIds) {
+  const ids = [...new Set(variantIds.filter(Boolean))]
+  if (!ids.length)
+    return
+  await db.raw(`
+    update product_variants v set
+      reserved_qty = coalesce((select sum(r.quantity) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now()), 0),
+      reserved_until = (select min(r.expires_at) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now())
+    where v.id = any(?)`, [ids])
+}
+
+/** Резервы сайта по сделке («В заказе №…»): склад выдал — confirmed, отказ — cancelled. Товар перестаёт числиться в резерве. */
+async function closeOrderReservations(db, dealNumber, status, user = null) {
+  const rows = await db('reservations').where({ status: 'active', manager_note: `В заказе №${dealNumber}` }).select('id', 'variant')
+  if (!rows.length)
+    return 0
+  await db('reservations').whereIn('id', rows.map(r => r.id)).update({ status, resolved_at: new Date(), resolved_by: user })
+  await recalcReserved(db, rows.map(r => r.variant))
+  return rows.length
+}
+
+/** Резерв, ушедший в заказ, держим, пока склад не выдаст товар (или сделка не уйдёт в отказ), — но не дольше 30 дней. */
+const ORDER_HOLD_MS = 30 * 24 * 60 * 60 * 1000
+
 export default ({ filter, action }, { database: rootDb, logger, services, getSchema }) => {
   /** Старое состояние сделок между filter и action одного сохранения. */
   const before = new Map()
@@ -290,6 +315,12 @@ export default ({ filter, action }, { database: rootDb, logger, services, getSch
           patch.pr_state = 'queue'
         if (deal.stage === 'lost')
           Object.assign(patch, { lost_from: old.stage, lost_at: new Date(), lost_by: user })
+        // заказ с сайта: отказ — товар возвращается в продажу; отгружен без выдачи со склада — резерв закрыт
+        if (['lost', 'done'].includes(deal.stage)) {
+          const closed = await closeOrderReservations(db, deal.number, deal.stage === 'lost' ? 'cancelled' : 'confirmed', user)
+          if (closed)
+            notes.push(`Резерв клиента на сайте ${deal.stage === 'lost' ? 'снят, товар снова в продаже' : 'закрыт'}: ${closed} поз.`)
+        }
       }
       if (payload.mockup && payload.mockup !== old.mockup)
         notes.push(`Макет: ${MOCKUP_NAME[deal.mockup]}`)
@@ -479,7 +510,8 @@ export default ({ filter, action }, { database: rootDb, logger, services, getSch
             variant: r.variant,
           })
         }
-        await rootDb('reservations').whereIn('id', rows.map(r => r.id)).update({ manager_note: `В заказе №${deal.number}` })
+        await rootDb('reservations').whereIn('id', rows.map(r => r.id)).update({ manager_note: `В заказе №${deal.number}`, expires_at: new Date(Date.now() + ORDER_HOLD_MS) })
+        await recalcReserved(rootDb, rows.map(r => r.variant))
         await log(rootDb, deal.id, `Из заказа клиента на сайте добавлены позиции: ${rows.length}`, null)
       }
     }

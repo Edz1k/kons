@@ -252,7 +252,16 @@ export default {
           })
         }
 
-        await database('reservations').whereIn('id', rows.map(r => r.id)).update({ manager_note: number ? `${ORDERED} №${number}` : ORDERED })
+        // резерв в заказе держим до выдачи со склада (снимает склад или отказ по сделке), но не дольше 30 дней
+        await database('reservations').whereIn('id', rows.map(r => r.id)).update({
+          manager_note: number ? `${ORDERED} №${number}` : ORDERED,
+          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        })
+        await database.raw(`
+          update product_variants v set
+            reserved_qty = coalesce((select sum(r.quantity) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now()), 0),
+            reserved_until = (select min(r.expires_at) from reservations r where r.variant = v.id and r.status = 'active' and r.expires_at > now())
+          where v.id = any(?)`, [[...new Set(rows.map(r => r.variant).filter(Boolean))]])
         return res.status(201).json({ data: { ok: true, number, count: rows.length } })
       }
       catch (error) {
