@@ -123,7 +123,7 @@ async function save() {
   </ul>
 
   <Dialog v-model:open="editOpen">
-    <DialogContent v-if="editing" class="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+    <DialogContent v-if="editing" class="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{{ editing.company_name || 'Клиент' }}</DialogTitle>
         <DialogDescription>{{ editing.user ? 'Есть кабинет на сайте' : 'Только в CRM' }} · скидка на сайте {{ editing.discount_percent }}%</DialogDescription>
