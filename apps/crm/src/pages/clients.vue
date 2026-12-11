@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Client } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Phone, Plus, Search, UsersRound } from '@lucide/vue'
+import { Phone, Plus, Search, Trash2, UsersRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { money, phoneHref, STAGE_NAME, total } from '~/utils/crm'
@@ -13,6 +13,7 @@ import { mailDate } from '~/utils/mail'
  * Клиент закрепляется за менеджером, когда тот берёт его заявку или заводит с ним сделку. Руководитель переключает «Мои / Все».
  */
 const crm = useCrmStore()
+const { confirm } = useConfirm()
 const session = useSessionStore()
 
 const q = ref('')
@@ -69,6 +70,41 @@ async function save() {
       },
     })
     toast.success('Сохранено')
+    editing.value = null
+    await crm.loadClients()
+  }
+  catch (error) {
+    toast.error((error as Error).message)
+  }
+}
+
+/**
+ * Руководитель удаляет клиента (дубли, мусор из заявок). Клиента со сделками не удаляем: сделки остались бы
+ * без клиента — сначала перенесите их на другого клиента. Заявки и письма просто отвяжутся.
+ */
+async function remove() {
+  const c = editing.value
+  if (!c || !session.isHead)
+    return
+  const deals = dealsOf(c.id).length
+  if (deals) {
+    toast.error(`У клиента ${deals} сд. — сначала перенесите сделки на другого клиента`)
+    return
+  }
+  const ok = await confirm({
+    title: `Удалить клиента «${c.company_name || `#${c.id}`}»?`,
+    description: [
+      'Карточку не вернуть. Заявки и письма останутся, но отвяжутся от клиента.',
+      c.user ? 'У клиента есть кабинет на сайте: войти он сможет, но скидка и данные карточки пропадут.' : '',
+    ].filter(Boolean).join(' '),
+    action: 'Удалить',
+    danger: true,
+  })
+  if (!ok)
+    return
+  try {
+    await api(`/items/customer_profiles/${c.id}`, { method: 'DELETE' })
+    toast.success('Клиент удалён')
     editing.value = null
     await crm.loadClients()
   }
@@ -198,6 +234,9 @@ async function save() {
         </div>
 
         <DialogFooter>
+          <Button v-if="session.isHead" type="button" variant="ghost" class="text-destructive hover:bg-destructive/10 hover:text-destructive sm:mr-auto" @click="remove">
+            <Trash2 /> Удалить клиента
+          </Button>
           <Button type="button" variant="outline" @click="editing = null">
             Отмена
           </Button>
