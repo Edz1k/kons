@@ -71,7 +71,7 @@ const phoneKeys = s => String(s ?? '').split(/[,;]/).map(x => digits(x).slice(-1
 const igKeys = s => String(s ?? '').toLowerCase().split(/[,;\s]+/).map(x => x.replace(/^@/, '')).filter(x => x.length > 1)
 const money = n => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} ₸`
 
-export default ({ filter, action }, { database: rootDb, logger }) => {
+export default ({ filter, action }, { database: rootDb, logger, services, getSchema }) => {
   /** Старое состояние сделок между filter и action одного сохранения. */
   const before = new Map()
 
@@ -435,6 +435,56 @@ export default ({ filter, action }, { database: rootDb, logger }) => {
         continue
       const l = await db('crm_leads').where({ id }).first()
       await notify(db, { recipient: payload.manager, lead: Number(id), kind: 'lead', text: `Вам назначена заявка: ${l.sender ?? ''} — ${String(l.text ?? '').slice(0, 90)}` })
+    }
+  })
+
+  // ── заказ из личного кабинета без менеджера: сделку создали из заявки — переносим товары резерва ──
+  // Сайт помечает такие резервы «В заказе» (без номера). Как только у заявки появилась сделка, каждый резерв
+  // клиента становится отдельной позицией сделки (товар, цвет, количество, цена со скидкой), а резерв получает
+  // пометку «В заказе №…» — повторно он никуда не попадёт.
+  action('crm_leads.items.update', async ({ keys, payload }) => {
+    if (!payload.deal)
+      return
+    try {
+      for (const id of keys) {
+        const lead = await rootDb('crm_leads').where({ id }).first('client', 'text')
+        if (!lead?.client || !String(lead.text ?? '').startsWith('Заказ из личного кабинета'))
+          continue
+        const profile = await rootDb('customer_profiles').where({ id: lead.client }).first('user')
+        if (!profile?.user)
+          continue
+        const rows = await rootDb('reservations as r')
+          .leftJoin('products as p', 'p.id', 'r.product')
+          .leftJoin('product_variants as v', 'v.id', 'r.variant')
+          .leftJoin('colors as c', 'c.id', 'v.color')
+          .where({ 'r.user': profile.user, 'r.status': 'active', 'r.manager_note': 'В заказе' })
+          .orderBy('r.id')
+          .select('r.id', 'r.variant', 'r.quantity', 'r.price_at_reserve', 'p.title', 'p.price', 'c.name as color')
+        if (!rows.length)
+          continue
+        const deal = await rootDb('crm_deals').where({ id: payload.deal }).first('id', 'number')
+        if (!deal)
+          continue
+        const last = await rootDb('crm_deal_items').where({ deal: deal.id }).max('sort as sort').first()
+        // через сервис — CRM сразу видит позиции (обновление в реальном времени), срабатывают правила склада
+        const items = new services.ItemsService('crm_deal_items', { schema: await getSchema(), knex: rootDb })
+        let sort = Number(last?.sort ?? 0)
+        for (const r of rows) {
+          await items.createOne({
+            deal: deal.id,
+            sort: ++sort,
+            name: [r.title ?? 'Товар', r.color].filter(Boolean).join(', ').slice(0, 250),
+            quantity: r.quantity,
+            price: Number(r.price_at_reserve ?? r.price ?? 0) || 0,
+            variant: r.variant,
+          })
+        }
+        await rootDb('reservations').whereIn('id', rows.map(r => r.id)).update({ manager_note: `В заказе №${deal.number}` })
+        await log(rootDb, deal.id, `Из заказа клиента на сайте добавлены позиции: ${rows.length}`, null)
+      }
+    }
+    catch (error) {
+      logger.error(error, '[crm-rules] позиции из заказа с сайта')
     }
   })
 
