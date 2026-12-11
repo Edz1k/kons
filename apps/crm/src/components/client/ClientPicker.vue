@@ -73,7 +73,8 @@ async function create() {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="sm:max-w-md">
+    <!-- на iPhone вложенный список в окне не прокручивается — прокручивается само окно, поиск закреплён сверху -->
+    <DialogContent class="max-h-[85dvh] overflow-y-auto overscroll-contain sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{{ creating ? 'Новый клиент' : 'Клиент' }}</DialogTitle>
         <DialogDescription>
@@ -102,11 +103,13 @@ async function create() {
       </form>
 
       <template v-else>
-        <div class="relative">
-          <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="q" type="search" class="h-11 pl-9" placeholder="Компания, телефон, Instagram" />
+        <div class="sticky -top-6 z-10 -mx-6 -my-2 bg-background px-6 py-2">
+          <div class="relative">
+            <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input v-model="q" type="search" class="h-11 pl-9" placeholder="Компания, телефон, Instagram" />
+          </div>
         </div>
-        <ul class="max-h-80 divide-y overflow-y-auto rounded-xl border">
+        <ul class="divide-y rounded-xl border">
           <li v-for="c in found" :key="c.id">
             <button type="button" class="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted" @click="pick(c)">
               <span class="min-w-0 flex-1">
