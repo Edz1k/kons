@@ -62,8 +62,31 @@ export interface MonthPlan {
   /** по менеджерам: id → сумма */
   managers: Record<string, number>
 }
+export interface LoyaltyLevel {
+  amount: number
+  reward: string
+}
+
+/** Программа вознаграждений постоянным клиентам (crm_settings.loyalty) */
+export interface Loyalty {
+  levels: LoyaltyLevel[]
+  /** считать только клиентов с персональной скидкой */
+  onlyDiscount: boolean
+}
+
+export interface LoyaltyReward {
+  id: number
+  client: number
+  level: number | string
+  reward: string | null
+  note: string | null
+  given_at: string | null
+  given_by: string | null
+}
+
 export interface CrmSettings {
   month_plans: Record<string, MonthPlan> | null
+  loyalty?: Loyalty | null
 }
 
 export interface Payment {

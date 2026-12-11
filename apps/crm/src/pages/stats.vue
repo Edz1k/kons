@@ -572,6 +572,9 @@ function showWeek(w: (typeof s.weeks.value)[number]) {
       </p>
     </section>
 
+    <!-- вознаграждения постоянным клиентам: за всё время, от периода не зависит -->
+    <LoyaltyBlock @open="(name, deals) => showDeals(name, deals, sum, 'закрытые сделки клиента')" />
+
     <!-- спящие клиенты -->
     <section :class="card">
       <h2 class="mb-3 font-bold">

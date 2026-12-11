@@ -28,6 +28,7 @@ declare module 'vue' {
     ItemPhoto: typeof import('./components/deal/ItemPhoto.vue')['default']
     Label: typeof import('@brillex/shared/components/ui/label/Label.vue')['default']
     LostDialog: typeof import('./components/deal/LostDialog.vue')['default']
+    LoyaltyBlock: typeof import('./components/stats/LoyaltyBlock.vue')['default']
     MailAvatar: typeof import('./components/mail/MailAvatar.vue')['default']
     MailBody: typeof import('./components/mail/MailBody.vue')['default']
     MailCompose: typeof import('./components/mail/MailCompose.vue')['default']
