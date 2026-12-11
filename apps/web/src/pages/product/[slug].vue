@@ -70,6 +70,11 @@ function getInitialVariant(productVariants: ProductVariant[]): ProductVariant | 
   if (isPartnerProduct.value)
     return productVariants.find(variant => variant.is_default) ?? productVariants[0] ?? null
 
+  // у клиента есть резерв на один из цветов — сразу показываем его
+  const reservedByMe = productVariants.find(variant => reservationsStore.reservationForVariant(variant.id))
+  if (reservedByMe)
+    return reservedByMe
+
   const defaultVariant = productVariants.find(variant => variant.is_default)
 
   if (defaultVariant && defaultVariant.stock > 0)
@@ -321,7 +326,12 @@ function setInitialImage() {
   selectedImage.value = currentImages.value[0] ?? null
 }
 
-function selectVariant(variant: ProductVariant) {
+/** Клиент сам выбрал цвет — резерв больше не переключает его. */
+const userPickedVariant = ref(false)
+
+function selectVariant(variant: ProductVariant, byUser = true) {
+  if (byUser)
+    userPickedVariant.value = true
   selectedVariant.value = variant
 
   const variantImages = getVariantImages(variant)
@@ -334,6 +344,30 @@ function selectVariant(variant: ProductVariant) {
   const productImages = getProductImages(item.value)
   selectedImage.value = productImages[0] ?? null
 }
+
+// резервы клиента грузятся после товара: как только узнали, что цвет у него в резерве, — показываем этот цвет
+watch(
+  () => [item.value?.id, reservationsStore.activeItems.length] as const,
+  () => {
+    if (userPickedVariant.value || isPartnerProduct.value)
+      return
+    const reserved = variants.value.find(variant => reservationsStore.reservationForVariant(variant.id))
+    if (reserved && reserved.id !== selectedVariant.value?.id)
+      selectVariant(reserved, false)
+  },
+)
+
+/** Подпись на главном фото: какой цвет в резерве и сколько. */
+const reserveBadge = computed(() => {
+  if (isPartnerProduct.value || !currentVariant.value)
+    return ''
+  const color = getVariantLabel(currentVariant.value)
+  if (myReservation.value)
+    return `Ваш резерв: ${color} · ${formatQty(myReservation.value.quantity)} шт`
+  if (currentReservedQty.value > 0)
+    return `${color}: ${formatQty(currentReservedQty.value)} шт в резерве`
+  return ''
+})
 
 function formatPrice(value?: number | string) {
   if (value === undefined || value === null || value === '')
@@ -350,6 +384,8 @@ function formatPrice(value?: number | string) {
 function applyProduct(product: Product, keepSelection = false) {
   const previousVariantId = keepSelection ? selectedVariant.value?.id : null
   const previousImage = keepSelection ? selectedImage.value : null
+  if (!keepSelection)
+    userPickedVariant.value = false
 
   item.value = product
   error.value = ''
@@ -634,7 +670,15 @@ watch(slug, (value) => {
         class="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14"
       >
         <div>
-          <div class="overflow-hidden rounded-[28px] bg-[#f5f5f5]">
+          <div class="relative overflow-hidden rounded-[28px] bg-[#f5f5f5]">
+            <!-- какой цвет в резерве — прямо на фото -->
+            <span
+              v-if="reserveBadge"
+              class="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1.5 text-sm text-white font-semibold shadow-lg"
+            >
+              <span class="icon-[mdi--bookmark-check] text-base" />
+              {{ reserveBadge }}
+            </span>
             <img
               v-if="currentImageUrl"
               :src="currentImageUrl"
@@ -771,9 +815,20 @@ watch(slug, (value) => {
                     loading="lazy"
                   >
                   <span v-else class="block size-full rounded-[10px]" :style="getColorStyle(variant)" />
+                  <!-- цвет в резерве — синяя закладка в углу -->
+                  <span
+                    v-if="variantReservedQty(variant) > 0"
+                    class="absolute -right-1.5 -top-1.5 size-5 flex items-center justify-center rounded-full bg-blue-600 text-white ring-2 ring-white"
+                  >
+                    <span class="icon-[mdi--bookmark] text-[11px]" />
+                  </span>
                   <!-- при наведении: цвет и сколько штук есть на складе -->
                   <span class="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden whitespace-nowrap rounded-lg bg-black px-2.5 py-1.5 text-xs text-white font-medium shadow-lg group-hover:block group-focus-visible:block -translate-x-1/2">
-                    {{ getVariantLabel(variant) }} · {{ variantAvailableStock(variant) ? `${formatQty(variantAvailableStock(variant))} шт в наличии` : 'нет в наличии' }}
+                    {{ getVariantLabel(variant) }} · {{ variantAvailableStock(variant) ? `${formatQty(variantAvailableStock(variant))} шт в наличии` : 'нет в наличии' }}<template v-if="reservationsStore.reservationForVariant(variant.id)">
+                      · ваш резерв
+                    </template><template v-else-if="variantReservedQty(variant) > 0">
+                      · {{ formatQty(variantReservedQty(variant)) }} в резерве
+                    </template>
                   </span>
                 </button>
               </div>
