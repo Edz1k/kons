@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Client } from '~/types/crm'
+import { cn } from '@brillex/shared/lib/utils'
 import { Phone, Plus, Search, UsersRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
@@ -97,12 +98,16 @@ async function save() {
   </div>
 
   <ul class="divide-y overflow-hidden rounded-2xl border bg-background">
-    <li v-for="c in list" :key="c.id" class="flex items-center gap-3 px-4 py-3">
+    <!-- свои клиенты подсвечены зелёным: полоска слева, фон и метка «Ваш» -->
+    <li v-for="c in list" :key="c.id" :class="cn('flex items-center gap-3 px-4 py-3', c.manager === session.me?.id && 'border-l-4 border-l-success bg-success/5 pl-3')">
       <button type="button" class="min-w-0 flex-1 text-left" @click="edit(c)">
-        <b class="block truncate text-sm">{{ c.company_name || `Клиент #${c.id}` }}</b>
+        <span class="flex min-w-0 items-center gap-2">
+          <b class="truncate text-sm">{{ c.company_name || `Клиент #${c.id}` }}</b>
+          <span v-if="c.manager === session.me?.id" class="shrink-0 rounded-full bg-success px-2 py-0.5 text-[11px] font-semibold text-white">Ваш</span>
+        </span>
         <small class="block truncate text-xs text-muted-foreground">
           {{ [c.contact_name, c.phone, c.instagram && `@${c.instagram}`].filter(Boolean).join(' · ') || 'без контактов' }}
-          <template v-if="c.manager"> · {{ c.manager === session.me?.id ? 'ваш' : crm.staffName(c.manager) }}</template>
+          <template v-if="c.manager && c.manager !== session.me?.id"> · {{ crm.staffName(c.manager) }}</template>
           <template v-if="dealsOf(c.id).length"> · {{ dealsOf(c.id).length }} сд.</template>
         </small>
       </button>
