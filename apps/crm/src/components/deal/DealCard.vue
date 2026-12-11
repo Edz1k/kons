@@ -34,7 +34,7 @@ const mine = computed(() => {
   <RouterLink
     v-else
     :to="{ path: route.path, query: { ...route.query, deal: deal.id } }"
-    :class="cn('block rounded-2xl border bg-background p-3 transition hover:border-foreground/25 active:scale-[0.99]', mine && 'border-[#e6d5b8] border-l-4 border-l-[#c9a46a] bg-[#f7efe2] pl-2.5 hover:border-[#c9a46a]')"
+    :class="cn('block rounded-2xl border bg-background p-3 transition hover:border-foreground/25 active:scale-[0.99]', mine && 'border-[#efe4d2] border-l-4 border-l-[#d8bf96] bg-[#fbf7f0] pl-2.5 hover:border-[#d8bf96]')"
   >
     <div class="flex items-center gap-2 text-xs text-muted-foreground">
       <span class="font-semibold">№{{ deal.number }}</span>
