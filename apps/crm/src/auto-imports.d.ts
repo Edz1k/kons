@@ -334,9 +334,6 @@ declare global {
   export type { Component, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
   // @ts-ignore
-  export type { BotMode, BotProvider, BotSettings, BotReply, BotAnswer } from './composables/useBot'
-  import('./composables/useBot')
-  // @ts-ignore
   export type { SendPayload } from './composables/useMail'
   import('./composables/useMail')
   // @ts-ignore
@@ -359,9 +356,7 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
-    readonly MODE_NAME: UnwrapRef<typeof import('./composables/useBot')['MODE_NAME']>
     readonly NoCrmAccess: UnwrapRef<typeof import('./stores/session')['NoCrmAccess']>
-    readonly PROVIDER_NAME: UnwrapRef<typeof import('./composables/useBot')['PROVIDER_NAME']>
     readonly ROLE_CUSTOMER: UnwrapRef<typeof import('./stores/session')['ROLE_CUSTOMER']>
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
@@ -372,7 +367,6 @@ declare module 'vue' {
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly asyncComputed: UnwrapRef<typeof import('@vueuse/core')['asyncComputed']>
     readonly autoResetRef: UnwrapRef<typeof import('@vueuse/core')['autoResetRef']>
-    readonly botApi: UnwrapRef<typeof import('./composables/useBot')['botApi']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly computedAsync: UnwrapRef<typeof import('@vueuse/core')['computedAsync']>
     readonly computedEager: UnwrapRef<typeof import('@vueuse/core')['computedEager']>

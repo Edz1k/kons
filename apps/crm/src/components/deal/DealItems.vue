@@ -74,10 +74,13 @@ const liveDeal = computed(() => ({
   ...props.deal,
   items: (props.deal.items ?? []).map(i => ({ ...i, ...drafts[i.id] })),
 }))
-/** в базе есть поле «себестоимость» (расширение crm-stats) — без него поле ввода не показываем */
-const hasCost = computed(() => (props.deal.items ?? []).some(i => 'cost' in i))
+/** себестоимость и прибыль видит только руководитель; поле есть в базе (расширение crm-stats) */
+const session = useSessionStore()
+const hasCost = computed(() => session.isHead && (props.deal.items ?? []).some(i => 'cost' in i))
 /** прибыль по сделке — когда себестоимость внесена у всех позиций */
 const profit = computed(() => {
+  if (!hasCost.value)
+    return null
   const cost = dealCost(liveDeal.value)
   const sum = total(liveDeal.value)
   return cost === null || !sum ? null : { sum: sum - cost, pct: Math.round((sum - cost) / sum * 100) }

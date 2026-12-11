@@ -1,7 +1,7 @@
 /**
  * CRM: то, чего не хватало «Сводке» в базе. Создаётся само при старте Directus, повторный старт ничего не меняет.
- *  - crm_deal_items.cost — себестоимость позиции за штуку (закупка + нанесение). Видят и вносят менеджеры
- *    и руководители; цеху поле не открываем, в КП оно не уходит (там свой список полей).
+ *  - crm_deal_items.cost — себестоимость позиции за штуку (закупка + нанесение). Видит и вносит только руководитель
+ *    (администратор Directus): у всех остальных ролей поле убирается из прав при каждом старте. В КП не уходит.
  *  - crm_settings — одна запись с планом выручки по месяцам: { "2026-12": { total, managers: { id: сумма } } }
  *    и программой вознаграждений loyalty: { levels: [{ amount, reward }], onlyDiscount }.
  *    Правят только руководители (администраторы Directus).
@@ -10,8 +10,6 @@
  * Вознаграждения постоянным клиентам: сумма закрытых сделок клиента (стадия «Завершена») копится;
  * как только сделка закрывается и клиент переходит очередной уровень — уведомление руководителям и менеджеру клиента.
  */
-const MANAGER_POLICY = 'c0e2293b-0a84-40de-bc91-5ff8ab39d539'
-
 export default ({ action }, { services, getSchema, database: db, logger }) => {
   async function ensureCost() {
     const schema = await getSchema()
@@ -24,14 +22,27 @@ export default ({ action }, { services, getSchema, database: db, logger }) => {
       })
       logger.info('[crm-stats] добавлено поле crm_deal_items.cost')
     }
-    // менеджеру — вносить и менять себестоимость (права у него перечислены по полям)
-    const rows = await db('directus_permissions').where({ policy: MANAGER_POLICY, collection: 'crm_deal_items' }).whereIn('action', ['create', 'update'])
+    await hideCost(await getSchema())
+  }
+
+  /**
+   * Себестоимость — только руководителю: из прав всех остальных ролей на позиции сделок убираем поле cost.
+   * Права «все поля» (*) заменяем на список всех полей, кроме cost.
+   */
+  async function hideCost(schema) {
+    const all = Object.keys(schema.collections.crm_deal_items?.fields ?? {}).filter(f => f !== 'cost')
+    const rows = await db('directus_permissions as pm')
+      .join('directus_policies as p', 'p.id', 'pm.policy')
+      .where('pm.collection', 'crm_deal_items')
+      .where('p.admin_access', false)
+      .select('pm.id', 'pm.action', 'pm.fields', 'p.name')
     for (const row of rows) {
-      const fields = String(row.fields ?? '').split(',').filter(Boolean)
-      if (fields.includes('*') || fields.includes('cost'))
+      const fields = String(row.fields ?? '').split(',').map(f => f.trim()).filter(Boolean)
+      if (row.action === 'delete' || (!fields.includes('*') && !fields.includes('cost')))
         continue
-      await db('directus_permissions').where({ id: row.id }).update({ fields: [...fields, 'cost'].join(',') })
-      logger.info(`[crm-stats] менеджерам: себестоимость в ${row.action}`)
+      const next = fields.includes('*') ? all : fields.filter(f => f !== 'cost')
+      await db('directus_permissions').where({ id: row.id }).update({ fields: next.join(',') })
+      logger.info(`[crm-stats] ${row.name}: себестоимость скрыта (${row.action})`)
     }
   }
 
