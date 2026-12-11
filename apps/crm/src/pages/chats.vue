@@ -55,7 +55,9 @@ async function loadBot() {
     botError.value = ''
   }
   catch (e) {
-    botError.value = (e as Error).message
+    const message = (e as Error).message
+    // расширение бота ещё не выложено на сервер
+    botError.value = /doesn't exist|not found/i.test(message) ? 'Бот ещё не подключён на сервере' : message
   }
 }
 loadBot()
