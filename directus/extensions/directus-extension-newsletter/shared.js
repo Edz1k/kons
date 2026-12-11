@@ -38,6 +38,11 @@ export function isValidUnsubscribeToken(secret, userId, token) {
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
+/** Клиент только из CRM (без кабинета на сайте): ссылка по id карточки, подпись своя — p:<id>. */
+export function profileUnsubscribeUrl(config, secret, profileId) {
+  return `${config.publicUrl}/newsletter/unsubscribe?p=${encodeURIComponent(profileId)}&t=${unsubscribeToken(secret, `p:${profileId}`)}`
+}
+
 export function unsubscribeUrl(config, secret, userId) {
   return `${config.publicUrl}/newsletter/unsubscribe?u=${encodeURIComponent(userId)}&t=${unsubscribeToken(secret, userId)}`
 }

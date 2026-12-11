@@ -25,7 +25,7 @@ export default {
         return page(res, config, 200, 'Вы уже отписаны', 'Письма о новинках на этот адрес больше не приходят.')
 
       return page(res, config, 200, 'Отписаться от новинок?', `Перестанем присылать письма о новых товарах на ${escapeHtml(maskEmail(user.email))}. Заказы и личный кабинет это не затронет.`, {
-        action: `${config.publicUrl}/newsletter/unsubscribe?u=${encodeURIComponent(req.query.u)}&t=${encodeURIComponent(req.query.t)}`,
+        action: `${config.publicUrl}/newsletter/unsubscribe?${req.query.p ? `p=${encodeURIComponent(req.query.p)}` : `u=${encodeURIComponent(req.query.u)}`}&t=${encodeURIComponent(req.query.t)}`,
       })
     })
 
@@ -46,6 +46,13 @@ export default {
 }
 
 async function findSubscriber(database, env, query) {
+  // клиент только из CRM — по id карточки
+  if (typeof query.p === 'string' && /^\d{1,9}$/.test(query.p)) {
+    if (!isValidUnsubscribeToken(env.SECRET, `p:${query.p}`, query.t))
+      return null
+    return database('customer_profiles').where('id', Number(query.p)).first('email', 'id as profile_id', 'newsletter_unsubscribed')
+  }
+
   const userId = typeof query.u === 'string' ? query.u : ''
   if (!/^[0-9a-f-]{36}$/i.test(userId) || !isValidUnsubscribeToken(env.SECRET, userId, query.t))
     return null

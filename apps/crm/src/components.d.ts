@@ -37,6 +37,7 @@ declare module 'vue' {
     MailThreadItem: typeof import('./components/mail/MailThreadItem.vue')['default']
     MailThreadView: typeof import('./components/mail/MailThreadView.vue')['default']
     NewDealDialog: typeof import('./components/deal/NewDealDialog.vue')['default']
+    NewsletterDialog: typeof import('./components/client/NewsletterDialog.vue')['default']
     ProductionBlock: typeof import('./components/deal/ProductionBlock.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

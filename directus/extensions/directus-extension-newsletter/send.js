@@ -18,7 +18,7 @@ import { renderNewProductEmail } from './template.js'
 const EMAIL_RE = /^[^\s@]+@[^\s@][^\s.@]*(?:\.[^\s.@]+)+$/
 const MAX_NOTE = 600
 
-const PRODUCT_FIELDS = [
+export const PRODUCT_FIELDS = [
   'id',
   'title',
   'slug',
@@ -209,7 +209,7 @@ async function startCampaign(productId, { testEmail, note, resend }, context) {
   }
 }
 
-async function deliver({ recipients, render, unsubscribeFor, subject, config, services, schema, database, logger }) {
+export async function deliver({ recipients, render, unsubscribeFor, subject, config, services, schema, database, logger }) {
   const mail = new services.MailService({ schema, knex: database })
   const failed = []
   let sent = 0
@@ -297,7 +297,7 @@ async function notify(database, user, { subject, message, item }) {
   }).catch(() => {})
 }
 
-function sortVariants(variants) {
+export function sortVariants(variants) {
   return [...variants].sort((a, b) => Number(Boolean(b.is_default)) - Number(Boolean(a.is_default)) || Number(a.id) - Number(b.id))
 }
 

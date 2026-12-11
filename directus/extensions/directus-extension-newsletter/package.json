@@ -21,6 +21,11 @@
         "source": "unsubscribe.js"
       },
       {
+        "type": "endpoint",
+        "name": "newsletter-crm",
+        "source": "crm.js"
+      },
+      {
         "type": "operation",
         "name": "newsletter-send",
         "source": {

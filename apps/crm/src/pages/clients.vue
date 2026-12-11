@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Client } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Phone, Plus, Search, Trash2, UsersRound } from '@lucide/vue'
+import { Mail, Phone, Plus, Search, Trash2, UsersRound } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { money, phoneHref, STAGE_NAME, total } from '~/utils/crm'
@@ -23,6 +23,7 @@ const editing = ref<Client | null>(null)
 const editOpen = computed({ get: () => Boolean(editing.value), set: v => !v && (editing.value = null) })
 const form = reactive({ company_name: '', contact_name: '', phone: '', instagram: '', email: '', crm_note: '', manager: 'none' })
 const newOpen = ref(false)
+const mailOpen = ref(false)
 
 const digits = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '')
 const list = computed(() => {
@@ -128,7 +129,10 @@ async function remove() {
         Все
       </button>
     </div>
-    <Button type="button" class="ml-auto h-10 rounded-full" @click="newOpen = true">
+    <Button type="button" variant="outline" class="ml-auto h-10 rounded-full bg-background" @click="mailOpen = true">
+      <Mail /> Рассылка
+    </Button>
+    <Button type="button" class="h-10 rounded-full" @click="newOpen = true">
       <Plus /> Клиент
     </Button>
   </div>
@@ -249,6 +253,7 @@ async function remove() {
   </Dialog>
 
   <ClientPicker v-model:open="newOpen" @pick="edit" />
+  <NewsletterDialog v-model:open="mailOpen" />
 </template>
 
 <route lang="yaml">
