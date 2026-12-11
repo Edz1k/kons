@@ -47,7 +47,7 @@ function go(to: string) {
   router.push(to)
 }
 
-function openNotification(id: number, deal: number | null, lead: number | null, mailThread?: number | null) {
+function openNotification(id: number, deal: number | null, lead: number | null, mailThread?: number | null, kind?: string) {
   crm.markRead([id])
   bellOpen.value = false
   if (mailThread)
@@ -56,6 +56,8 @@ function openNotification(id: number, deal: number | null, lead: number | null, 
     router.push({ path: '/deals', query: { deal } })
   else if (lead)
     router.push('/inbox')
+  else if (kind === 'chat')
+    router.push({ path: '/chats', query: { bot: '1' } })
 }
 
 watch(bellOpen, (open) => {
@@ -201,7 +203,7 @@ onBeforeUnmount(realtime.stop)
         </SheetHeader>
         <ul class="divide-y overflow-y-auto">
           <li v-for="item in crm.notifications" :key="item.id">
-            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread)">
+            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread, item.kind)">
               <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="item.read_at ? 'bg-transparent' : item.warn ? 'bg-warning' : 'bg-primary'" />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm" :class="!item.read_at && 'font-semibold'">{{ item.text }}</span>

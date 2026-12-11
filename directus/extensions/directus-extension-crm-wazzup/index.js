@@ -9,6 +9,7 @@
  *                                     то же самое — при каждом старте Directus
  *   POST /crm-wazzup/webhook?token=…  вебхук Wazzup: входящие WhatsApp → клиент и заявка во «Входящих» (см. incoming.js)
  *   POST /crm-wazzup/webhook/connect  (руководитель) подписать Wazzup на вебхук; сам подписывается и при старте
+ *   /crm-wazzup/bot/…                  бот WhatsApp на ChatGPT / Claude: настройки, проверка, подсказки (см. bot.js)
  *
  * Своего секрета у вебхука Wazzup нет — адрес защищён токеном в ссылке. Токен выводится из ключа API,
  * поэтому сменили ключ — сменился и адрес вебхука (при старте Directus подпишется заново).
@@ -24,6 +25,7 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import process from 'node:process'
+import { createBot } from './bot.js'
 import { createIncoming } from './incoming.js'
 
 const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
@@ -150,10 +152,12 @@ export default {
       }
       catch (error) {
         const status = error?.status ?? (error?.name === 'ForbiddenError' || error?.code === 'FORBIDDEN' ? 403 : 500)
-        if (status >= 500 && !(error instanceof WazzupError))
+        // свои ошибки (Wazzup, бот, нейросеть) уже с понятным текстом
+        const known = error instanceof WazzupError || error?.expose
+        if (status >= 500 && !known)
           logger.error(error, `[crm-wazzup] ${req.method} ${req.path}`)
         if (!res.headersSent)
-          fail(res, status, status === 403 && !(error instanceof WazzupError) ? 'Нет доступа к этому клиенту' : error?.message ?? 'Ошибка Wazzup')
+          fail(res, status, status === 403 && !known ? 'Нет доступа к этому клиенту' : error?.message ?? 'Ошибка Wazzup')
       }
     }
 
@@ -295,13 +299,15 @@ export default {
     })
 
     // ── входящие WhatsApp ──────────────────────────────────────────────────
-    const receive = createIncoming({
-      database,
-      logger,
-      staffIds: async () => (await staff()).map(u => u.id),
-      // через ItemsService: срабатывают правила CRM и живые обновления (заявка сразу появляется во «Входящих»)
-      create: async (collection, data) => new services.ItemsService(collection, { schema: await getSchema(), knex: database }).createOne(data),
-    })
+    const staffIds = async () => (await staff()).map(u => u.id)
+    // через ItemsService: срабатывают правила CRM и живые обновления (заявка сразу появляется во «Входящих»)
+    const create = async (collection, data) => new services.ItemsService(collection, { schema: await getSchema(), knex: database }).createOne(data)
+    const receive = createIncoming({ database, logger, staffIds, create })
+
+    // ── бот WhatsApp ───────────────────────────────────────────────────────
+    const bot = createBot({ database, logger, wazzup, staffIds, create })
+    bot.routes(router, route)
+    bot.init().catch(error => logger.error(error, '[crm-bot] таблицы бота не созданы'))
 
     function tokenOk(token) {
       const a = Buffer.from(String(token ?? ''))
@@ -314,8 +320,10 @@ export default {
         return fail(res, 403, 'Нет доступа')
       // Wazzup ждёт ответ до 30 с — отвечаем сразу, разбираем после (по одному, в очереди)
       res.status(200).json({ ok: true })
-      if (req.body?.messages)
+      if (req.body?.messages) {
         receive(req.body.messages)
+        bot.record(req.body.messages)
+      }
     })
 
     async function connectWebhook() {

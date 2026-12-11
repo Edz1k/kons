@@ -9,6 +9,9 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     Badge: typeof import('@brillex/shared/components/ui/badge/Badge.vue')['default']
+    BotReplies: typeof import('./components/chat/BotReplies.vue')['default']
+    BotSettingsCard: typeof import('./components/chat/BotSettingsCard.vue')['default']
+    BotTest: typeof import('./components/chat/BotTest.vue')['default']
     Button: typeof import('@brillex/shared/components/ui/button/Button.vue')['default']
     ClientPicker: typeof import('./components/client/ClientPicker.vue')['default']
     DealCard: typeof import('./components/deal/DealCard.vue')['default']

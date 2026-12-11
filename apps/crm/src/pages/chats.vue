@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import type { BotReply, BotSettings } from '~/composables/useBot'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, ArrowLeft, MessageCircle, RefreshCw } from '@lucide/vue'
+import { AlertTriangle, ArrowLeft, Bot, MessageCircle, RefreshCw } from '@lucide/vue'
+import { useIntervalFn } from '@vueuse/core'
 import { toast } from 'vue-sonner'
+import { botApi, MODE_NAME } from '~/composables/useBot'
 
 /**
  * Чаты WhatsApp — окно Wazzup внутри CRM. Переписку, файлы, голосовые и шаблоны рисует сам Wazzup.
  * /chats — все чаты сотрудника; /chats?client=<id> — только переписка с клиентом (из сделки или карточки клиента).
+ * /chats?bot=1 — бот WhatsApp: подсказки ответов, у руководителя ещё настройки и проверка бота.
  */
 const route = useRoute()
 const router = useRouter()
@@ -36,6 +40,29 @@ watch(clientId, load, { immediate: true })
 /** номера, которые сейчас не работают: Wazzup сам пишет причину в state */
 const brokenChannels = computed(() => (status.value?.channels ?? []).filter(c => c.state !== 'active'))
 
+// ── бот ────────────────────────────────────────────────────────────────
+const botTab = computed(() => route.query.bot === '1')
+const botSettings = ref<BotSettings | null>(null)
+const botReplies = ref<BotReply[]>([])
+const botError = ref('')
+const pendingCount = computed(() => botReplies.value.filter(r => r.status === 'pending').length)
+
+async function loadBot() {
+  try {
+    const [s, list] = await Promise.all([botApi.settings(), botApi.replies()])
+    botSettings.value = s
+    botReplies.value = list
+    botError.value = ''
+  }
+  catch (e) {
+    botError.value = (e as Error).message
+  }
+}
+loadBot()
+// новые подсказки появляются, пока менеджер на странице
+useIntervalFn(loadBot, 20_000)
+const setTab = (bot: boolean) => router.push({ path: '/chats', query: bot ? { bot: '1' } : {} })
+
 async function sync() {
   syncing.value = true
   try {
@@ -53,12 +80,22 @@ async function sync() {
 
 <template>
   <div :class="cn('flex flex-col gap-3', 'h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom)-env(safe-area-inset-top))] lg:h-[calc(100dvh-8rem)]')">
-    <div v-if="clientId || session.isHead" class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <Button v-if="clientId" type="button" variant="outline" size="sm" class="rounded-full" @click="router.push('/chats')">
         <ArrowLeft /> Все чаты
       </Button>
       <span v-if="clientId" class="truncate text-sm font-semibold">{{ crm.clientName(clientId) }}</span>
-      <Button v-if="session.isHead && configured" type="button" variant="ghost" size="sm" class="ml-auto rounded-full" :disabled="syncing" @click="sync">
+      <div v-else class="flex rounded-full border bg-background p-0.5">
+        <button type="button" :class="cn('rounded-full px-3 py-1 text-sm font-semibold', !botTab && 'bg-foreground text-background')" @click="setTab(false)">
+          Переписка
+        </button>
+        <button type="button" :class="cn('flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold', botTab && 'bg-foreground text-background')" @click="setTab(true)">
+          <Bot class="size-4" /> Бот
+          <span v-if="pendingCount" class="rounded-full bg-destructive px-1.5 text-[11px] text-white">{{ pendingCount }}</span>
+        </button>
+      </div>
+      <small v-if="botTab && botSettings" class="text-xs text-muted-foreground">{{ MODE_NAME[botSettings.mode] }}</small>
+      <Button v-if="session.isHead && configured && !botTab" type="button" variant="ghost" size="sm" class="ml-auto rounded-full" :disabled="syncing" @click="sync">
         <RefreshCw :class="syncing && 'animate-spin'" /> Передать сотрудников и клиентов в Wazzup
       </Button>
     </div>
@@ -68,7 +105,20 @@ async function sync() {
       <span>Номер {{ c.plainId }} ({{ c.transport }}) в Wazzup не работает: {{ c.state }}. Проверьте канал в кабинете Wazzup.</span>
     </p>
 
-    <div class="relative min-h-0 flex-1 overflow-hidden rounded-2xl border bg-background">
+    <div v-if="botTab && !clientId" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <p v-if="botError" class="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
+        {{ botError }}
+      </p>
+      <div v-else-if="botSettings" class="grid items-start gap-4 pb-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <BotReplies :replies="botReplies" @changed="loadBot" />
+        <div v-if="session.isHead" class="min-w-0 space-y-4">
+          <BotSettingsCard :settings="botSettings" @saved="s => (botSettings = s)" />
+          <BotTest />
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="relative min-h-0 flex-1 overflow-hidden rounded-2xl border bg-background">
       <iframe
         v-if="url" :key="url" :src="url" title="Чаты Wazzup"
         allow="microphone *; clipboard-write *" class="size-full border-0"
