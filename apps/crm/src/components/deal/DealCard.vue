@@ -18,6 +18,11 @@ const locked = computed(() => !crm.canOpen(props.deal))
 const session = useSessionStore()
 const task = computed(() => crm.nextTask.get(props.deal.id) ?? null)
 const taskOpen = ref(false)
+/** Своя сделка или свой клиент — карточка зелёная, чтобы найти взглядом, а не по имени. */
+const mine = computed(() => {
+  const me = session.me?.id
+  return Boolean(me && !session.isProd && (props.deal.manager === me || crm.clientById.get(props.deal.client ?? -1)?.manager === me))
+})
 </script>
 
 <template>
@@ -29,7 +34,7 @@ const taskOpen = ref(false)
   <RouterLink
     v-else
     :to="{ path: route.path, query: { ...route.query, deal: deal.id } }"
-    class="block rounded-2xl border bg-background p-3 transition hover:border-foreground/25 active:scale-[0.99]"
+    :class="cn('block rounded-2xl border bg-background p-3 transition hover:border-foreground/25 active:scale-[0.99]', mine && 'border-success/40 border-l-4 border-l-success bg-success/10 pl-2.5 hover:border-success/70')"
   >
     <div class="flex items-center gap-2 text-xs text-muted-foreground">
       <span class="font-semibold">№{{ deal.number }}</span>
