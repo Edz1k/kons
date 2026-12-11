@@ -129,6 +129,28 @@ async function save() {
         <DialogDescription>{{ editing.user ? 'Есть кабинет на сайте' : 'Только в CRM' }} · скидка на сайте {{ editing.discount_percent }}%</DialogDescription>
       </DialogHeader>
       <form class="space-y-3" @submit.prevent="save">
+        <!-- руководитель сам закрепляет клиента: за собой, за менеджером или «Ничей» -->
+        <div v-if="session.isHead" class="space-y-1.5 rounded-2xl border bg-muted/40 p-3">
+          <span class="text-xs font-bold text-muted-foreground uppercase">Закреплён за</span>
+          <div class="flex gap-2">
+            <Select v-model="form.manager">
+              <SelectTrigger class="h-11 min-w-0 flex-1 bg-background">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">
+                  Ничей
+                </SelectItem>
+                <SelectItem v-for="u in crm.managers" :key="u.id" :value="u.id">
+                  {{ crm.staffName(u.id) }}{{ u.id === session.me?.id ? ' (вы)' : '' }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <Button v-if="session.me && form.manager !== session.me.id" type="button" variant="outline" class="h-11 shrink-0 bg-background" @click="form.manager = session.me.id">
+              Взять себе
+            </Button>
+          </div>
+        </div>
         <Input v-model="form.company_name" class="h-11" maxlength="200" placeholder="Компания или имя" required />
         <Input v-model="form.contact_name" class="h-11" maxlength="200" placeholder="Контактное лицо" />
         <div class="grid grid-cols-2 gap-2">
@@ -137,19 +159,6 @@ async function save() {
         </div>
         <Input v-model="form.email" class="h-11" type="email" maxlength="200" placeholder="Почта" />
         <Textarea v-model="form.crm_note" maxlength="2000" placeholder="Заметка: как общаться, реквизиты, что любит" />
-        <Select v-if="session.isHead" v-model="form.manager">
-          <SelectTrigger class="h-11 w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">
-              Ничей
-            </SelectItem>
-            <SelectItem v-for="u in crm.managers" :key="u.id" :value="u.id">
-              {{ crm.staffName(u.id) }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
 
         <div v-if="dealsOf(editing.id).length" class="space-y-1">
           <h3 class="text-xs font-bold text-muted-foreground uppercase">
