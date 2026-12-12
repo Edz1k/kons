@@ -12,9 +12,9 @@ export interface LoyaltyLevel {
 
 export type LoyaltyProgress
   = | { enabled: false }
-    | { enabled: true, total: number, orders: number, levels: LoyaltyLevel[] }
+    | { enabled: true, year: number, total: number, orders: number, levels: LoyaltyLevel[] }
 
-/** Бонусная программа клиента: сумма закрытых заказов и уровни. Считает сервер (как «Сводка» в CRM). */
+/** Бонусная программа клиента за текущий календарный год: сумма закрытых заказов и уровни. Считает сервер (как «Сводка» в CRM). */
 export async function fetchLoyalty(token: string, signal?: AbortSignal) {
   const response = await directusRequest<DirectusResponse<LoyaltyProgress>>('/crm/loyalty', { token, signal })
   return response.data

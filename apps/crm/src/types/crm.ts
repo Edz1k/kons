@@ -82,6 +82,8 @@ export interface LoyaltyReward {
   note: string | null
   given_at: string | null
   given_by: string | null
+  /** за какой календарный год покупок */
+  year: number | null
 }
 
 export interface CrmSettings {
@@ -133,6 +135,8 @@ export interface Deal {
   warehouse_request: WarehouseRequestRef | null
   date_created: string
   date_updated: string | null
+  /** когда сделку закрыли (ставит сервер) */
+  done_at?: string | null
   /** у цеха и менеджера — с сервера; у цеха без цен */
   items: DealItem[]
   /** у цеха не приходят */

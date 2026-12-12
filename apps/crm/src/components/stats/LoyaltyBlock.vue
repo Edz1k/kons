@@ -7,8 +7,8 @@ import { api } from '~/api/directus'
 import { fdate, money, n, total } from '~/utils/crm'
 
 /**
- * Вознаграждения постоянным клиентам: сколько каждый купил за всё время (закрытые сделки), до какого уровня дошёл
- * и что ему положено. Уровни задаёт руководитель; «Выдали» записывает вознаграждение, чтобы не дать дважды.
+ * Вознаграждения постоянным клиентам за календарный год (по Алматы): сколько каждый купил с 1 января (сделки,
+ * закрытые в этом году), до какого уровня дошёл и что ему положено. 1 января всё начинается заново. Уровни задаёт руководитель; «Выдали» записывает вознаграждение, чтобы не дать дважды.
  * Когда сделка закрывается и клиент переходит уровень, сервер (crm-stats) присылает уведомление.
  */
 const emit = defineEmits<{ open: [name: string, deals: Deal[]] }>()
@@ -24,7 +24,7 @@ async function load() {
   try {
     const [settings, given] = await Promise.all([
       api<CrmSettings>('/items/crm_settings', { query: { fields: 'loyalty' } }),
-      api<LoyaltyReward[]>('/items/crm_loyalty_rewards', { query: { fields: 'id,client,level,reward,note,given_at,given_by', limit: -1, sort: '-given_at' } }),
+      api<LoyaltyReward[]>('/items/crm_loyalty_rewards', { query: { fields: 'id,client,level,reward,note,given_at,given_by,year', limit: -1, sort: '-given_at' } }),
     ])
     loyalty.value = { levels: settings?.loyalty?.levels ?? [], onlyDiscount: settings?.loyalty?.onlyDiscount ?? true }
     rewards.value = given
@@ -50,10 +50,16 @@ interface Row {
   next: { amount: number, reward: string } | null
 }
 
+/** Календарный год по Алматы (UTC+5) — как на сервере. */
+const almatyYear = (date: string | number | Date) => new Date(new Date(date).getTime() + 5 * 3600 * 1000).getUTCFullYear()
+const year = almatyYear(Date.now())
+/** Сделка закрыта в этом году: дата закрытия, у старых — последнее изменение. */
+const closedThisYear = (d: Deal) => almatyYear(d.done_at ?? d.date_updated ?? d.date_created ?? Date.now()) === year
+
 const rows = computed<Row[]>(() => {
   const done = new Map<number, Deal[]>()
   for (const d of crm.deals) {
-    if (d.stage === 'done' && d.client)
+    if (d.stage === 'done' && d.client && closedThisYear(d))
       done.set(d.client, [...(done.get(d.client) ?? []), d])
   }
   const list: Row[] = []
@@ -65,7 +71,7 @@ const rows = computed<Row[]>(() => {
     const spent = deals.reduce((a, d) => a + total(d), 0)
     if (!spent && loyalty.value.onlyDiscount === false)
       continue
-    const given = rewards.value.filter(r => r.client === c.id)
+    const given = rewards.value.filter(r => r.client === c.id && (r.year ?? almatyYear(r.given_at ?? Date.now())) === year)
     const givenLevels = new Set(given.map(r => n(r.level)))
     list.push({
       id: c.id,
@@ -104,7 +110,7 @@ async function give(r: Row, level: { amount: number, reward: string }) {
   if (!ok)
     return
   try {
-    const row = await api<LoyaltyReward>('/items/crm_loyalty_rewards', { method: 'POST', body: { client: r.id, level: level.amount, reward: level.reward || null } })
+    const row = await api<LoyaltyReward>('/items/crm_loyalty_rewards', { method: 'POST', body: { client: r.id, level: level.amount, reward: level.reward || null, year } })
     rewards.value = [row, ...rewards.value]
     toast.success('Отмечено: вознаграждение выдано')
   }
@@ -150,7 +156,7 @@ async function save() {
   <section class="rounded-3xl border bg-background p-4">
     <div class="mb-3 flex items-baseline justify-between gap-2">
       <h2 class="flex items-center gap-2 font-bold">
-        <Gift class="size-5" /> Вознаграждения постоянным клиентам
+        <Gift class="size-5" /> Вознаграждения постоянным клиентам · {{ year }}
         <span v-if="dueCount" class="rounded-full bg-destructive px-2 text-xs text-white">{{ dueCount }}</span>
       </h2>
       <button v-if="ready && !editing" type="button" class="shrink-0 text-xs font-semibold text-muted-foreground hover:text-foreground" @click="startEdit">
@@ -165,7 +171,7 @@ async function save() {
     <!-- правка уровней -->
     <form v-else-if="editing" class="space-y-2" @submit.prevent="save">
       <p class="text-xs text-muted-foreground">
-        Сумма — сколько клиент купил всего (закрытые сделки). Дошёл до суммы — положено вознаграждение.
+        Сумма — сколько клиент купил в {{ year }} году (сделки, закрытые с 1 января). Набрал сумму уровня за год — положено вознаграждение. 1 января счёт начинается заново.
       </p>
       <div v-for="(l, i) in draft.levels" :key="i" class="flex items-center gap-2">
         <Input v-model="l.amount" inputmode="numeric" placeholder="Сумма, ₸" class="h-9 w-32 shrink-0 tabular-nums" />

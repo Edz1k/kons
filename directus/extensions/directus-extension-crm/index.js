@@ -7,7 +7,8 @@
  *                         у клиента есть менеджер — сразу сделка на него (позиции = резервы) и уведомление,
  *                         менеджера нет — заявка во «Входящие» для всех. Резервы помечаются «В заказе», повторно
  *                         один и тот же резерв в заказ не уходит
- *   GET  /crm/loyalty    клиент сайта видит свою бонусную программу: на сколько купил (закрытые сделки, как в «Сводке»),
+ *   GET  /crm/loyalty    клиент сайта видит свою бонусную программу за текущий календарный год (по Алматы):
+ *                         на сколько купил (сделки, закрытые с 1 января, как в «Сводке»),
  *                         уровни с вознаграждениями, какие уже получены и сколько осталось до следующего. Только свои
  *                         цифры — без заметок, менеджеров и чужих сумм. Программа выключена или клиент в неё не входит
  *                         (только клиенты со скидкой) — { enabled: false }
@@ -294,8 +295,12 @@ export default {
         if (!profile || (loyalty.onlyDiscount !== false && !(num(profile.discount_percent) > 0)))
           return off()
 
-        // как в «Сводке»: позиции (цена + нанесение) × количество, минус скидка сделки
-        const deals = await database('crm_deals').where({ client: profile.id, stage: 'done' }).select('id', 'discount')
+        // календарный год по Алматы (UTC+5); как в «Сводке»: позиции (цена + нанесение) × количество, минус скидка сделки
+        const TZ_MS = 5 * 3600 * 1000
+        const year = new Date(Date.now() + TZ_MS).getUTCFullYear()
+        const from = new Date(Date.UTC(year, 0, 1) - TZ_MS)
+        const to = new Date(Date.UTC(year + 1, 0, 1) - TZ_MS)
+        const deals = await database('crm_deals').where({ client: profile.id, stage: 'done' }).where('done_at', '>=', from).where('done_at', '<', to).select('id', 'discount')
         const items = deals.length
           ? await database('crm_deal_items').whereIn('deal', deals.map(d => d.id)).select('deal', 'quantity', 'price', 'technique_price')
           : []
@@ -303,10 +308,11 @@ export default {
           const sub = items.filter(i => i.deal === d.id).reduce((a, i) => a + num(i.quantity) * (num(i.price) + num(i.technique_price)), 0)
           return sum + Math.round(sub * (1 - num(d.discount) / 100))
         }, 0)
-        const given = new Set((await database('crm_loyalty_rewards').where({ client: profile.id }).pluck('level')).map(num))
+        const given = new Set((await database('crm_loyalty_rewards').where({ client: profile.id, year }).pluck('level')).map(num))
         return res.json({
           data: {
             enabled: true,
+            year,
             total,
             orders: deals.length,
             levels: levels.map(l => ({ ...l, reached: total >= l.amount, given: given.has(l.amount) })),

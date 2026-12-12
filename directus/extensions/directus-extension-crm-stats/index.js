@@ -5,12 +5,22 @@
  *  - crm_settings — одна запись с планом выручки по месяцам: { "2026-12": { total, managers: { id: сумма } } }
  *    и программой вознаграждений loyalty: { levels: [{ amount, reward }], onlyDiscount }.
  *    Правят только руководители (администраторы Directus).
- *  - crm_loyalty_rewards — выданные вознаграждения: клиент, уровень (сумма), что дали, когда и кто.
+ *  - crm_loyalty_rewards — выданные вознаграждения: клиент, уровень (сумма), за какой год, что дали, когда и кто.
+ *  - crm_deals.done_at — когда сделку закрыли. Ставится само при переходе в «Закрыта», снимается при возврате.
+ *    Для уже закрытых сделок берётся из истории («Стадия: … → Закрыта»), иначе — дата последнего изменения.
  *
- * Вознаграждения постоянным клиентам: сумма закрытых сделок клиента (стадия «Завершена») копится;
- * как только сделка закрывается и клиент переходит очередной уровень — уведомление руководителям и менеджеру клиента.
+ * Вознаграждения постоянным клиентам считаются за календарный год (по времени Алматы): сумма сделок, закрытых
+ * с 1 января по 31 декабря, копится; 1 января начинается заново, и уровни можно пройти ещё раз.
+ * Как только сделка закрывается и клиент переходит очередной уровень этого года — уведомление руководителям
+ * и менеджеру клиента.
  */
-export default ({ action }, { services, getSchema, database: db, logger }) => {
+const TZ_MS = 5 * 3600 * 1000 // Алматы, UTC+5
+/** Календарный год даты по времени Алматы. */
+export const almatyYear = (date = new Date()) => new Date(new Date(date).getTime() + TZ_MS).getUTCFullYear()
+/** Границы года по Алматы: [1 января 00:00, 1 января следующего года). */
+export const yearRange = year => [new Date(Date.UTC(year, 0, 1) - TZ_MS), new Date(Date.UTC(year + 1, 0, 1) - TZ_MS)]
+
+export default ({ action, filter }, { services, getSchema, database: db, logger }) => {
   async function ensureCost() {
     const schema = await getSchema()
     if (!schema.collections.crm_deal_items?.fields?.cost) {
@@ -90,15 +100,47 @@ export default ({ action }, { services, getSchema, database: db, logger }) => {
         ],
       })
       logger.info('[crm-stats] создана таблица crm_loyalty_rewards')
+      schema = await getSchema()
     }
+    if (!schema.collections.crm_loyalty_rewards.fields.year) {
+      await new services.FieldsService({ schema, knex: db }).createField('crm_loyalty_rewards', {
+        field: 'year',
+        type: 'integer',
+        meta: { interface: 'input', note: 'За какой календарный год покупок' },
+        schema: { is_nullable: true },
+      })
+      const old = await db('crm_loyalty_rewards').whereNull('year').select('id', 'given_at')
+      for (const r of old)
+        await db('crm_loyalty_rewards').where({ id: r.id }).update({ year: almatyYear(r.given_at ?? new Date()) })
+      logger.info(`[crm-stats] добавлено поле crm_loyalty_rewards.year (заполнено: ${old.length})`)
+      schema = await getSchema()
+    }
+    if (!schema.collections.crm_deals.fields.done_at) {
+      await new services.FieldsService({ schema, knex: db }).createField('crm_deals', {
+        field: 'done_at',
+        type: 'timestamp',
+        meta: { interface: 'datetime', readonly: true, note: 'Когда сделку закрыли (ставится само)' },
+        schema: { is_nullable: true },
+      })
+      logger.info('[crm-stats] добавлено поле crm_deals.done_at')
+    }
+    // уже закрытые сделки без даты: из истории стадий, иначе — последнее изменение
+    const undated = await db('crm_deals').where({ stage: 'done' }).whereNull('done_at').select('id', 'date_updated', 'date_created')
+    for (const d of undated) {
+      const log = await db('crm_deal_log').where({ deal: d.id }).where('text', 'like', '%→ Закрыта%').orderBy('id', 'desc').first('date_created')
+      await db('crm_deals').where({ id: d.id }).update({ done_at: log?.date_created ?? d.date_updated ?? d.date_created ?? new Date() })
+    }
+    if (undated.length)
+      logger.info(`[crm-stats] дата закрытия проставлена сделкам: ${undated.length}`)
   }
 
   // ── вознаграждения: клиент перешёл уровень, когда сделка закрылась ──
   const n = v => Number(v) || 0
 
-  /** Сумма закрытых сделок клиента — как в CRM: позиции (цена + нанесение) × количество, минус скидка сделки. */
-  async function spent(clientId) {
-    const deals = await db('crm_deals').where({ client: clientId, stage: 'done' }).select('id', 'discount')
+  /** Сумма сделок клиента, закрытых в этом году, — как в CRM: позиции (цена + нанесение) × количество, минус скидка сделки. */
+  async function spent(clientId, year) {
+    const [from, to] = yearRange(year)
+    const deals = await db('crm_deals').where({ client: clientId, stage: 'done' }).where('done_at', '>=', from).where('done_at', '<', to).select('id', 'discount')
     if (!deals.length)
       return { total: 0, byDeal: new Map() }
     const items = await db('crm_deal_items').whereIn('deal', deals.map(d => d.id)).select('deal', 'quantity', 'price', 'technique_price')
@@ -133,21 +175,40 @@ export default ({ action }, { services, getSchema, database: db, logger }) => {
     const client = await db('customer_profiles').where({ id: deal.client }).first('id', 'company_name', 'contact_name', 'manager', 'discount_percent')
     if (!client || (loyalty.onlyDiscount !== false && !(n(client.discount_percent) > 0)))
       return
-    const { total, byDeal } = await spent(client.id)
+    const year = almatyYear()
+    const { total, byDeal } = await spent(client.id, year)
     const before = total - (byDeal.get(deal.id) ?? 0)
-    const given = new Set((await db('crm_loyalty_rewards').where({ client: client.id }).pluck('level')).map(n))
+    const given = new Set((await db('crm_loyalty_rewards').where({ client: client.id, year }).pluck('level')).map(n))
     const crossed = levels.filter(l => before < n(l.amount) && n(l.amount) <= total && !given.has(n(l.amount)))
     if (!crossed.length)
       return
     const level = crossed.at(-1)
     const who = client.contact_name || client.company_name || `Клиент #${client.id}`
-    const text = `🎁 ${who} купил у нас на ${money(total)} — уровень ${money(level.amount)}. Положено вознаграждение: ${level.reward || 'см. «Сводку»'}`.slice(0, 250)
+    const text = `🎁 ${who} купил у нас в ${year} году на ${money(total)} — уровень ${money(level.amount)}. Положено вознаграждение: ${level.reward || 'см. «Сводку»'}`.slice(0, 250)
     const schema = await getSchema()
     const notes = new services.ItemsService('crm_notifications', { schema, knex: db })
     for (const recipient of new Set([...(await heads()), client.manager].filter(Boolean)))
       await notes.createOne({ recipient, kind: 'system', deal: deal.id, text })
     logger.info(`[crm-stats] вознаграждение: клиент ${client.id} перешёл ${level.amount}`)
   }
+
+  // дата закрытия: ставим при переходе в «Закрыта», снимаем при возврате в работу. Пишем в базу после сохранения
+  // (не через filter): у менеджера нет прав на done_at, и поле в его запросе Directus бы отклонил
+  action('crm_deals.items.create', async ({ key, payload }) => {
+    if (payload?.stage === 'done')
+      await db('crm_deals').where({ id: key }).whereNull('done_at').update({ done_at: new Date() }).catch(e => logger.warn(`[crm-stats] done_at: ${e.message}`))
+  })
+  action('crm_deals.items.update', async ({ keys, payload }) => {
+    if (payload?.stage === undefined)
+      return
+    const q = db('crm_deals').whereIn('id', keys ?? [])
+    await (payload.stage === 'done'
+      ? q.whereNull('done_at').update({ done_at: new Date() })
+      : q.whereNotNull('done_at').update({ done_at: null })
+    ).catch(e => logger.warn(`[crm-stats] done_at: ${e.message}`))
+  })
+  // вознаграждение без года — за текущий
+  filter('crm_loyalty_rewards.items.create', payload => (payload && !payload.year ? { ...payload, year: almatyYear() } : payload))
 
   // после правил CRM: пусть сделка сначала закроется целиком
   action('crm_deals.items.update', ({ keys, payload }) => {
