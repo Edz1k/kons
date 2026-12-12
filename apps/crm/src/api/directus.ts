@@ -9,6 +9,9 @@ export { ApiError } from '@brillex/shared/directus/client'
 const DIRECTUS_URL = ((import.meta.env.VITE_DIRECTUS_URL as string | undefined) ?? 'https://cms.brillex.kz').replace(/\/+$/, '')
 
 /** адрес API: в разработке через прокси vite, на Netlify — VITE_DIRECTUS_URL из netlify.toml */
+/** Закрытая папка для файлов CRM: гости сайта и покупатели её не видят (создаёт расширение crm-rules). */
+export const CRM_FILES_FOLDER = '4b1d7c2e-9a35-4f60-8e1b-c7a2d93f05e6'
+
 export const API_BASE = import.meta.env.DEV ? '/directus' : DIRECTUS_URL
 /** WebSocket Directus для живых обновлений */
 export const WS_URL = import.meta.env.DEV

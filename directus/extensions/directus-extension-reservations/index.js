@@ -1,7 +1,8 @@
 /**
  * Резерв товаров.
  *
- *  - при создании резерва проставляет клиента, статус и срок (максимум RESERVATION_DAYS дней);
+ *  - при создании резерва проставляет клиента (всегда того, кто вошёл), статус, срок (максимум RESERVATION_DAYS дней)
+ *    и цену — по каталогу и скидке клиента, цену из запроса не принимает;
  *  - не даёт зарезервировать больше, чем реально свободно на складе;
  *  - держит на product_variants актуальные reserved_qty / reserved_until;
  *  - раз в 10 минут гасит просроченные резервы и возвращает товар в продажу.
@@ -144,12 +145,35 @@ export default ({ filter, action, schedule }, { services, database, getSchema, l
   filter('reservations.items.create', async (payload, _meta, context) => {
     const result = { ...payload }
     const currentUser = context.accountability?.user ?? null
+    const isAdmin = Boolean(context.accountability?.admin)
 
-    if (!result.user && currentUser)
+    // Клиент сайта резервирует только на себя: чужой user из запроса не принимаем
+    if (currentUser && !isAdmin)
+      result.user = currentUser
+    else if (!result.user && currentUser)
       result.user = currentUser
 
     if (!result.user)
       throw await invalidPayload('Резерв можно создать только от имени клиента')
+
+    // Цену считает сервер — по каталогу и скидке клиента, а не берёт из запроса:
+    // иначе подменённая цена ушла бы в заказ и в сделку CRM
+    if (!isAdmin) {
+      const product = result.product
+        ? await database('products').where({ id: result.product, status: 'published' }).first('price')
+        : null
+      if (!product)
+        throw await invalidPayload('Товар не найден')
+      if (result.variant) {
+        const variant = await database('product_variants').where({ id: result.variant }).first('product')
+        if (!variant || String(variant.product) !== String(result.product))
+          throw await invalidPayload('Вариант не относится к этому товару')
+      }
+      const profile = await database('customer_profiles').where({ user: result.user }).first('discount_percent')
+      const discount = Math.min(100, Math.max(0, Number(profile?.discount_percent) || 0))
+      const price = Number(product.price)
+      result.price_at_reserve = Number.isFinite(price) && price > 0 ? Math.round(price * (100 - discount) / 100) : null
+    }
 
     result.status = CLOSED_STATUSES.includes(result.status) ? result.status : ACTIVE
     result.quantity = Math.max(1, Number(result.quantity ?? 1))

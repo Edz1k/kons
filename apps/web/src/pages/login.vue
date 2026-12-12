@@ -17,7 +17,8 @@ const localError = ref('')
 
 const redirectTo = computed(() => {
   const value = route.query.redirect
-  return typeof value === 'string' && value.startsWith('/') ? value : '/profile'
+  // только свои страницы: «//evil.com» и «/\evil.com» браузер считает чужим сайтом
+  return typeof value === 'string' && /^\/(?![/\\])/.test(value) ? value : '/profile'
 })
 
 onMounted(async () => {

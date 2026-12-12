@@ -92,3 +92,20 @@ for = "/manifest.webmanifest"
 
 [headers.values]
 Content-Type = "application/manifest+json"
+
+# Защитные заголовки для всех страниц сайта:
+#  - сайт нельзя встроить в чужую страницу (защита от фишинга «поверх» входа и кабинета) — кроме Вебвизора
+#    Яндекс Метрики: он показывает записи визитов, встраивая сайт к себе. Поэтому без X-Frame-Options
+#    (он не умеет списки), запрет задаёт frame-ancestors;
+#  - браузер не угадывает тип файлов, не передаёт полный адрес страницы на чужие сайты;
+#  - никаких плагинов (object/embed), <base> и отправки форм на чужие адреса.
+# Скрипты аналитики и рекламы не ограничиваем — описания товаров очищаются отдельно (utils/safeHtml.ts).
+[[headers]]
+for = "/*"
+
+[headers.values]
+Content-Security-Policy = "frame-ancestors 'self' https://metrika.yandex.ru https://metrika.yandex.kz https://metrika.yandex.com https://webvisor.com https://*.webvisor.com; base-uri 'self'; object-src 'none'; form-action 'self'"
+X-Content-Type-Options = "nosniff"
+Referrer-Policy = "strict-origin-when-cross-origin"
+Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+Strict-Transport-Security = "max-age=31536000"

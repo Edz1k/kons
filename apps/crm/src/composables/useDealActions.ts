@@ -5,7 +5,7 @@
  */
 import type { Deal, DealItem } from '~/types/crm'
 import { toast } from 'vue-sonner'
-import { accessToken, api, API_BASE } from '~/api/directus'
+import { accessToken, api, API_BASE, CRM_FILES_FOLDER } from '~/api/directus'
 
 export function useDealActions() {
   const crm = useCrmStore()
@@ -94,6 +94,7 @@ export function useDealActions() {
   async function uploadPhoto(file: File) {
     const form = new FormData()
     form.append('title', file.name)
+    form.append('folder', CRM_FILES_FOLDER)
     form.append('file', file)
     const token = await accessToken()
     const response = await fetch(`${API_BASE}/files`, { method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : {} })

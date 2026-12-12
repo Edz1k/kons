@@ -96,6 +96,15 @@ async function closeOrderReservations(db, dealNumber, status, user = null) {
 /** Резерв, ушедший в заказ, держим, пока склад не выдаст товар (или сделка не уйдёт в отказ), — но не дольше 30 дней. */
 const ORDER_HOLD_MS = 30 * 24 * 60 * 60 * 1000
 
+/**
+ * Файлы CRM (фото готовых заказов и позиций, вложения писем) — в закрытой папке. Гость сайта и покупатель
+ * видят только файлы вне её (картинки товаров); у сотрудников CRM свои права на все файлы.
+ * Тот же id — в CRM (apps/crm/src/api/directus.ts → CRM_FILES_FOLDER) и в crm-kp.
+ */
+export const CRM_FILES_FOLDER = '4b1d7c2e-9a35-4f60-8e1b-c7a2d93f05e6'
+const PUBLIC_POLICY_NAMES = ['$t:public_label', 'Customer API']
+const NOT_CRM_FILE = { _or: [{ folder: { _null: true } }, { folder: { _neq: CRM_FILES_FOLDER } }] }
+
 export default ({ filter, action }, { database: rootDb, logger, services, getSchema }) => {
   /** Старое состояние сделок между filter и action одного сохранения. */
   const before = new Map()
@@ -519,6 +528,51 @@ export default ({ filter, action }, { database: rootDb, logger, services, getSch
       logger.error(error, '[crm-rules] позиции из заказа с сайта')
     }
   })
+
+  // ── файлы CRM — в закрытую папку ─────────────────────────────────────
+  /** Переносит в закрытую папку файлы, на которые ссылаются сделки и позиции (без ids — все). */
+  async function hideCrmFiles(ids) {
+    const refs = ids
+      ? ids.filter(Boolean)
+      : [
+          ...(await rootDb('crm_deals').whereNotNull('pr_photo').pluck('pr_photo')),
+          ...(await rootDb('crm_deal_items').whereNotNull('photo').pluck('photo')),
+        ]
+    if (!refs.length)
+      return 0
+    return rootDb('directus_files')
+      .whereIn('id', [...new Set(refs.map(String))])
+      .where(q => q.whereNull('folder').orWhereNot('folder', CRM_FILES_FOLDER))
+      .update({ folder: CRM_FILES_FOLDER })
+  }
+  const fileFields = p => [p?.pr_photo, p?.photo].filter(v => typeof v === 'string')
+  for (const event of ['crm_deals.items.create', 'crm_deals.items.update', 'crm_deal_items.items.create', 'crm_deal_items.items.update']) {
+    action(event, async ({ payload }) => {
+      const ids = fileFields(payload)
+      if (ids.length)
+        await hideCrmFiles(ids).catch(error => logger.warn(`[crm-rules] файлы CRM: ${error.message}`))
+    })
+  }
+
+  setTimeout(async () => {
+    try {
+      if (!(await rootDb('directus_folders').where({ id: CRM_FILES_FOLDER }).first('id')))
+        await rootDb('directus_folders').insert({ id: CRM_FILES_FOLDER, name: 'CRM — закрыто', parent: null })
+      // гость и покупатель: читать можно только файлы вне закрытой папки
+      const policies = await rootDb('directus_policies').whereIn('name', PUBLIC_POLICY_NAMES).pluck('id')
+      const rule = JSON.stringify(NOT_CRM_FILE)
+      const changed = await rootDb('directus_permissions')
+        .whereIn('policy', policies)
+        .where({ collection: 'directus_files', action: 'read' })
+        .where(q => q.whereNull('permissions').orWhereNot('permissions', rule))
+        .update({ permissions: rule })
+      const moved = await hideCrmFiles()
+      logger.info(`[crm-rules] файлы CRM закрыты: права обновлены ${changed}, перенесено файлов ${moved}`)
+    }
+    catch (error) {
+      logger.error(error, '[crm-rules] не удалось закрыть файлы CRM')
+    }
+  }, 9000).unref?.()
 
   logger.info('[crm-rules] правила CRM подключены')
 }

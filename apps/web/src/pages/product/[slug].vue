@@ -7,6 +7,7 @@ import { fetchProductBySlug, fileUrl, IMAGE_WIDTH, resizeAssetUrl, SHARE_IMAGE, 
 import { useAuthStore } from '~/stores/auth'
 import { useProductPageStore } from '~/stores/productPage'
 import { useReservationsStore } from '~/stores/reservations'
+import { sanitizeHtml } from '~/utils/safeHtml'
 import { formatReservedUntil, formatTimeLeft, variantAvailableStock, variantReservedQty } from '~/utils/stock'
 
 defineOptions({
@@ -212,6 +213,9 @@ const restockDateText = computed(() => {
     year: 'numeric',
   }).format(date)
 })
+
+/** Описание без скриптов и атрибутов: партнёрские приходят из чужого фида. */
+const safeDescription = computed(() => sanitizeHtml(item.value?.description))
 
 const currentPrice = computed<number | null>(() => {
   if (isPartnerProduct.value)
@@ -947,7 +951,7 @@ watch(slug, (value) => {
             <div
               v-if="item.description"
               class="max-w-none whitespace-normal break-words prose prose-headings:font-semibold prose-p:leading-7"
-              v-html="item.description"
+              v-html="safeDescription"
             />
             <p v-else class="text-black/50 leading-7">
               Описание пока не добавлено.

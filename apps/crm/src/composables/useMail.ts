@@ -1,5 +1,5 @@
 import type { MailFolder, MailMessage, MailStatus } from '~/types/crm'
-import { api } from '~/api/directus'
+import { api, CRM_FILES_FOLDER } from '~/api/directus'
 
 /**
  * Почта CRM: запросы к расширению crm-mail (отправка, прочитано, корзина/спам, статус ящика)
@@ -40,6 +40,7 @@ export function useMail() {
   async function upload(file: File) {
     const form = new FormData()
     form.append('title', `Вложение письма: ${file.name}`)
+    form.append('folder', CRM_FILES_FOLDER)
     form.append('file', file, file.name)
     return await api<{ id: string, filename_download: string, filesize: number }>('/files', { method: 'POST', raw: form })
   }

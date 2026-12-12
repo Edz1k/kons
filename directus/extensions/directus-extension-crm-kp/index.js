@@ -22,6 +22,9 @@ import process from 'node:process'
 import { Readable } from 'node:stream'
 import { buildKp, COMPANY } from './pdf.js'
 
+/** Закрытая папка файлов CRM — её создаёт crm-rules, гости сайта её не видят. */
+const CRM_FILES_FOLDER = '4b1d7c2e-9a35-4f60-8e1b-c7a2d93f05e6'
+
 const ROLE_MANAGER = '25691c6a-7bae-425a-842d-eb6bc17de5cc' // «CRM: менеджер»
 const WAZZUP = 'https://api.wazzup24.com/v3'
 const FILE_TTL_MS = 60 * 60 * 1000
@@ -303,7 +306,7 @@ export default {
         if (!/^https?:\/\//i.test(url))
           throw new KpError('Нужна ссылка, которая начинается с http:// или https://')
         // Directus сам не пустит запрос во внутреннюю сеть (IMPORT_IP_DENY_LIST)
-        fileId = await filesService.importOne(url, { title }).catch((error) => {
+        fileId = await filesService.importOne(url, { title, folder: CRM_FILES_FOLDER }).catch((error) => {
           throw new KpError(`Не удалось скачать картинку: ${error.message}`)
         })
       }
@@ -315,7 +318,7 @@ export default {
         if (buf.length > MAX_PHOTO)
           throw new KpError('Картинка больше 8 МБ')
         const ext = m[1].split('/')[1].replace('jpeg', 'jpg')
-        fileId = await filesService.uploadOne(Readable.from(buf), { title, type: m[1], filename_download: `item-${item.id}.${ext}`, storage: 'local' })
+        fileId = await filesService.uploadOne(Readable.from(buf), { title, type: m[1], filename_download: `item-${item.id}.${ext}`, storage: 'local', folder: CRM_FILES_FOLDER })
       }
       else {
         throw new KpError('Укажите ссылку на картинку или загрузите файл')
