@@ -231,6 +231,8 @@ async function logout() {
         </form>
       </div>
 
+      <LoyaltyProgress v-if="!loading" class="mt-5" />
+
       <div class="mt-10">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>

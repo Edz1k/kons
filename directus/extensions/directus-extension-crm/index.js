@@ -7,6 +7,10 @@
  *                         у клиента есть менеджер — сразу сделка на него (позиции = резервы) и уведомление,
  *                         менеджера нет — заявка во «Входящие» для всех. Резервы помечаются «В заказе», повторно
  *                         один и тот же резерв в заказ не уходит
+ *   GET  /crm/loyalty    клиент сайта видит свою бонусную программу: на сколько купил (закрытые сделки, как в «Сводке»),
+ *                         уровни с вознаграждениями, какие уже получены и сколько осталось до следующего. Только свои
+ *                         цифры — без заметок, менеджеров и чужих сумм. Программа выключена или клиент в неё не входит
+ *                         (только клиенты со скидкой) — { enabled: false }
  *   POST /crm/clients     сотрудник CRM заводит клиента вручную (звонок, другой сайт). Напрямую в базу менеджер
  *                         писать не может: у сотрудников есть и политика покупателя сайта, а она разрешает создать
  *                         только свой профиль. Здесь: тот же телефон/Instagram — отдаём найденного (ничьего
@@ -267,6 +271,51 @@ export default {
       catch (error) {
         logger.error(error, '[crm] order')
         return fail(res, 500, 'Не удалось оформить заказ, попробуйте ещё раз или напишите нам в WhatsApp')
+      }
+    })
+
+    // ── бонусная программа в личном кабинете ──────────────────────────────
+    const num = v => Number(v) || 0
+    router.get('/loyalty', async (req, res) => {
+      try {
+        const me = req.accountability?.user
+        if (!me)
+          return fail(res, 401, 'Войдите в аккаунт')
+        const off = () => res.json({ data: { enabled: false } })
+        const settings = await database('crm_settings').first('loyalty').catch(() => null)
+        const loyalty = typeof settings?.loyalty === 'string' ? JSON.parse(settings.loyalty) : settings?.loyalty
+        const levels = (loyalty?.levels ?? [])
+          .filter(l => num(l?.amount) > 0)
+          .map(l => ({ amount: num(l.amount), reward: String(l.reward ?? '').slice(0, 200) }))
+          .sort((a, b) => a.amount - b.amount)
+        if (!levels.length)
+          return off()
+        const profile = await database('customer_profiles').where({ user: me }).first('id', 'discount_percent')
+        if (!profile || (loyalty.onlyDiscount !== false && !(num(profile.discount_percent) > 0)))
+          return off()
+
+        // как в «Сводке»: позиции (цена + нанесение) × количество, минус скидка сделки
+        const deals = await database('crm_deals').where({ client: profile.id, stage: 'done' }).select('id', 'discount')
+        const items = deals.length
+          ? await database('crm_deal_items').whereIn('deal', deals.map(d => d.id)).select('deal', 'quantity', 'price', 'technique_price')
+          : []
+        const total = deals.reduce((sum, d) => {
+          const sub = items.filter(i => i.deal === d.id).reduce((a, i) => a + num(i.quantity) * (num(i.price) + num(i.technique_price)), 0)
+          return sum + Math.round(sub * (1 - num(d.discount) / 100))
+        }, 0)
+        const given = new Set((await database('crm_loyalty_rewards').where({ client: profile.id }).pluck('level')).map(num))
+        return res.json({
+          data: {
+            enabled: true,
+            total,
+            orders: deals.length,
+            levels: levels.map(l => ({ ...l, reached: total >= l.amount, given: given.has(l.amount) })),
+          },
+        })
+      }
+      catch (error) {
+        logger.error(error, '[crm] loyalty')
+        return fail(res, 500, 'Не удалось загрузить бонусную программу')
       }
     })
 

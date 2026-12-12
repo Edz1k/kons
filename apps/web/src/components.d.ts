@@ -19,6 +19,7 @@ declare module 'vue' {
     HeroCinematic: typeof import('./components/sections/HeroCinematic.vue')['default']
     LandingPage: typeof import('./components/landing/LandingPage.vue')['default']
     LeadsComponent: typeof import('./components/LeadsComponent.vue')['default']
+    LoyaltyProgress: typeof import('./components/market/LoyaltyProgress.vue')['default']
     NavbarComponent: typeof import('./components/NavbarComponent.vue')['default']
     NumberTicker: typeof import('./components/AnimationComponent/NumberTicker.vue')['default']
     PartnerProductCard: typeof import('./components/market/PartnerProductCard.vue')['default']
