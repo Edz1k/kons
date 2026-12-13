@@ -30,6 +30,8 @@ export interface Variant {
   sku: string | null
   stock: number | null
   min_quantity: number | null
+  /** себестоимость 1 шт, ₸ (Directus отдаёт decimal строкой). Приходит только админу склада — кладовщику поле закрыто */
+  cost_price?: string | number | null
   /** null — «висячий» вариант без товара (остался от удалённого товара) */
   product: ProductRef | null
   color: { id: number, name: string } | null
@@ -85,6 +87,10 @@ export interface Overview {
   variant_count: number
   total_quantity: number
   total_value: number
+  /** по себестоимости — без позиций, у которых она не указана */
+  total_cost: number
+  /** в наличии, но без себестоимости */
+  no_cost_count: number
   out_count: number
   low_count: number
   unknown_count: number

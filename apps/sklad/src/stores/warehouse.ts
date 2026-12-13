@@ -6,6 +6,9 @@ import { api } from '~/api/directus'
 /** Поля варианта для склада. Цена товара — цена сайта, её видят и кладовщики (она и так публичная). */
 export const VARIANT_FIELDS = 'id,barcode,sku,stock,min_quantity,product.id,product.title,product.status,product.price,color.id,color.name'
 
+/** Себестоимость — только админу склада: у кладовщика поля в правах нет, и запрос с ним Directus отклонит целиком. */
+export const variantFields = (admin: boolean) => (admin ? `${VARIANT_FIELDS},cost_price` : VARIANT_FIELDS)
+
 /**
  * Склад = варианты товаров сайта (product_variants). Источник правды — Directus;
  * здесь только то, что уже пришло с сервера, на время сессии.
@@ -23,7 +26,7 @@ export const useWarehouseStore = defineStore('warehouse', () => {
     if (loaded.value && !force)
       return variants.value
     variants.value = await api<Variant[]>('/items/product_variants', {
-      query: { fields: VARIANT_FIELDS, sort: 'barcode', limit: -1 },
+      query: { fields: variantFields(session.isAdmin), sort: 'barcode', limit: -1 },
     })
     loaded.value = true
     return variants.value

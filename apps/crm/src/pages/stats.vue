@@ -4,7 +4,7 @@ import type { Deal, Stage } from '~/types/crm'
 import type { Drill } from '~/utils/drill'
 import { cn } from '@brillex/shared/lib/utils'
 import { SLEEP_DAYS, useStats } from '~/composables/useStats'
-import { balance, fdate, money, plural, shortMoney, total } from '~/utils/crm'
+import { balance, fdate, money, num, plural, shortMoney, total } from '~/utils/crm'
 import { notes } from '~/utils/drill'
 
 /**
@@ -336,6 +336,31 @@ function showWeek(w: (typeof s.weeks.value)[number]) {
             </button>
           </li>
         </ul>
+        <ul v-if="s.margin.value.products.length" class="mt-3 space-y-1 border-t pt-3 text-sm">
+          <li class="text-xs text-muted-foreground">
+            Больше всего прибыли — товары
+          </li>
+          <li v-for="p in s.margin.value.products.slice(0, 5)" :key="p.name">
+            <button type="button" :class="row" class="flex w-full justify-between gap-2" @click="showDeals(p.name, p.deals, sum, `${num(p.qty)} шт · выручка ${money(p.revenue)} · прибыль ${money(p.profit)}`)">
+              <span class="truncate">{{ p.name }} <small class="text-muted-foreground">· {{ num(p.qty) }} шт</small></span>
+              <span class="shrink-0 tabular-nums"><b>{{ money(p.profit) }}</b> <small :class="cn(p.pct < 20 ? 'text-destructive' : 'text-muted-foreground')">{{ p.pct }}%</small></span>
+            </button>
+          </li>
+        </ul>
+        <ul v-if="s.margin.value.managers.length > 1" class="mt-3 space-y-1 border-t pt-3 text-sm">
+          <li class="text-xs text-muted-foreground">
+            Прибыль по менеджерам
+          </li>
+          <li v-for="m in s.margin.value.managers" :key="m.id ?? 'none'">
+            <button type="button" :class="row" class="flex w-full justify-between gap-2" @click="showDeals(m.id ? crm.staffName(m.id) : 'Без менеджера', m.deals, sum, `выручка ${money(m.revenue)} · прибыль ${money(m.profit)}`)">
+              <span class="truncate">{{ m.id ? crm.staffName(m.id) : 'Без менеджера' }}</span>
+              <span class="shrink-0 tabular-nums"><b>{{ money(m.profit) }}</b> <small :class="cn(m.pct < 20 ? 'text-destructive' : 'text-muted-foreground')">{{ m.pct }}%</small></span>
+            </button>
+          </li>
+        </ul>
+        <p class="mt-3 text-xs text-muted-foreground">
+          Себестоимость товаров со склада подставляется в сделку сама — её задаёт админ склада в карточке товара.
+        </p>
         <button v-if="s.margin.value.missing.length" type="button" :class="row" class="mt-2 text-xs text-muted-foreground" @click="showDeals('Без себестоимости', s.margin.value.missing, sum)">
           Без себестоимости: {{ s.margin.value.missing.length }} {{ plural(s.margin.value.missing.length, 'заказ', 'заказа', 'заказов') }} — в расчёт не вошли
         </button>

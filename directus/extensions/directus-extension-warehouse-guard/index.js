@@ -4,7 +4,11 @@
  *  - новый вариант (менеджер завёл цвет) сразу получает следующий штрихкод BRX-…;
  *  - штрихкод не меняется;
  *  - правка stock записывается в журнал склада корректировкой (adjust_in / adjust_out) в той же транзакции —
- *    журнал и остаток не расходятся, видно, кто и когда правил.
+ *    журнал и остаток не расходятся, видно, кто и когда правил;
+ *  - себестоимость (cost_price) — число от 0; новая себестоимость доходит до позиций сделок CRM с этим товаром
+ *    (crm_deal_items.cost): пустые заполняются, совпадавшие со старой в незакрытых сделках обновляются. Закрытые
+ *    сделки и себестоимость, которую руководитель поправил в сделке руками (например, добавил нанесение), не трогаем —
+ *    маржа прошлых продаж не «плывёт».
  *
  * Склад сам пишет stock напрямую (directus-extension-warehouse), мимо этих хуков.
  */
@@ -26,12 +30,45 @@ async function nextBarcode(db) {
   return `BRX-${String(next).padStart(6, '0')}`
 }
 
+/** Себестоимость из формы: null (не указана) или число от 0 с копейками. «1 200,50» тоже понимаем. */
+async function costPrice(value) {
+  if (value === null || value === undefined || value === '')
+    return null
+  const n = Number(String(value).replace(/\s/g, '').replace(',', '.'))
+  if (!Number.isFinite(n) || n < 0 || n > 1e9)
+    throw await invalidPayload('Себестоимость — число от 0')
+  return Math.round(n * 100) / 100
+}
+
+const sameMoney = (a, b) => (a === null || a === undefined ? null : Number(a)) === (b === null || b === undefined ? null : Number(b))
+
+/** Новая себестоимость варианта → позиции сделок CRM (см. шапку). Себестоимость позиции — crm_deal_items.cost. */
+async function syncDealItemCosts(db, variant, oldCost, newCost) {
+  if (newCost === null)
+    return // сбросили на складе — в сделках остаётся то, что было
+  await db('crm_deal_items')
+    .where({ variant })
+    .where((q) => {
+      q.whereNull('cost')
+      if (oldCost !== null && oldCost !== undefined) {
+        q.orWhere(open => open
+          .where('cost', oldCost)
+          .whereIn('deal', db('crm_deals').select('id').whereNotIn('stage', ['done', 'lost'])))
+      }
+    })
+    .update({ cost: newCost })
+}
+
 export default ({ filter }, { database: rootDb }) => {
   filter('product_variants.items.create', async (payload, _meta, context) => {
-    if (!payload || payload.barcode)
+    if (!payload)
       return payload
-    const db = context?.database ?? rootDb
-    return { ...payload, barcode: await nextBarcode(db) }
+    const result = { ...payload }
+    if (Object.hasOwn(payload, 'cost_price'))
+      result.cost_price = await costPrice(payload.cost_price)
+    if (!payload.barcode)
+      result.barcode = await nextBarcode(context?.database ?? rootDb)
+    return result
   })
 
   filter('product_variants.items.update', async (payload, meta, context) => {
@@ -39,6 +76,16 @@ export default ({ filter }, { database: rootDb }) => {
       return payload
     // та же транзакция, что и сохранение варианта: откатится правка — откатится и корректировка
     const db = context?.database ?? rootDb
+
+    if (Object.hasOwn(payload, 'cost_price')) {
+      const cost = await costPrice(payload.cost_price)
+      const variants = await db('product_variants').whereIn('id', meta.keys).select('id', 'cost_price')
+      for (const v of variants) {
+        if (!sameMoney(v.cost_price, cost))
+          await syncDealItemCosts(db, v.id, v.cost_price, cost)
+      }
+      payload = { ...payload, cost_price: cost }
+    }
 
     if (Object.hasOwn(payload, 'barcode')) {
       const changed = await db('product_variants').whereIn('id', meta.keys).whereNot({ barcode: payload.barcode }).first()

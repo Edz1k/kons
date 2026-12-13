@@ -7,7 +7,7 @@
  *   POST  /warehouse/requests/:id/complete   выдача по заявке (все строки или ничего)
  *   POST  /warehouse/requests/:id/cancel     отменить невыданную заявку (админ склада)
  *   POST  /warehouse/products                новый товар-черновик с вариантом и штрихкодом (админ склада)
- *   GET   /warehouse/overview                сводка и стоимость склада (админ склада)
+ *   GET   /warehouse/overview                сводка и стоимость склада по цене сайта и по себестоимости (админ склада)
  *   GET   /warehouse/staff                   сотрудники склада (админ склада)
  *   POST  /warehouse/staff, PATCH /warehouse/staff/:id
  *
@@ -114,6 +114,16 @@ async function closeOrderReservations(db, dealNumber, status, user = null) {
   await db('reservations').whereIn('id', rows.map(r => r.id)).update({ status, resolved_at: new Date(), resolved_by: user })
   await recalcReserved(db, rows.map(r => r.variant))
   return rows.length
+}
+
+/** Себестоимость: пусто — не указана; иначе число от 0 с копейками («1 200,50» тоже). */
+function optionalMoney(value, label) {
+  if (value === null || value === undefined || value === '')
+    return null
+  const n = Number(String(value).replace(/\s/g, '').replace(',', '.'))
+  if (!Number.isFinite(n) || n < 0 || n > 1e9)
+    throw fail(400, 'BAD_INPUT', `${label}: число от 0`)
+  return Math.round(n * 100) / 100
 }
 
 function id(value) {
@@ -323,6 +333,7 @@ export default {
       const title = text(req.body?.title, 120, 'название', true)
       const sku = text(req.body?.sku, 60, 'Артикул')
       const price = optionalInt(req.body?.price, 'Цена')
+      const costPrice = optionalMoney(req.body?.cost_price, 'Себестоимость')
       const minQuantity = optionalInt(req.body?.min_quantity, 'Порог')
       const color = req.body?.color ? id(req.body.color) : null
 
@@ -343,6 +354,7 @@ export default {
           stock: 0,
           barcode,
           min_quantity: minQuantity,
+          cost_price: costPrice,
           is_default: true,
         }).returning(['id'])
         return { product: product.id, variant: variant.id, barcode }
@@ -355,13 +367,16 @@ export default {
         database.raw('count(*)::int AS variant_count'),
         database.raw('coalesce(sum(v.stock), 0)::int AS total_quantity'),
         database.raw('coalesce(sum(v.stock::numeric * coalesce(p.price, 0)), 0)::numeric(14,2) AS total_value'),
+        // по себестоимости; позиции в наличии без себестоимости считаем отдельно — сумма без них неполная
+        database.raw('coalesce(sum(v.stock::numeric * v.cost_price), 0)::numeric(14,2) AS total_cost'),
+        database.raw('count(*) FILTER (WHERE v.stock > 0 AND v.cost_price IS NULL)::int AS no_cost_count'),
         database.raw('count(*) FILTER (WHERE v.stock = 0)::int AS out_count'),
         database.raw('count(*) FILTER (WHERE v.stock > 0 AND v.stock <= v.min_quantity)::int AS low_count'),
         database.raw('count(*) FILTER (WHERE v.stock IS NULL)::int AS unknown_count'),
         database.raw(`count(DISTINCT p.id) FILTER (WHERE p.status = 'draft')::int AS draft_count`),
       ).first()
       const { open } = await database('wh_requests').where({ status: 'new' }).count({ open: '*' }).first()
-      return { ...row, total_value: Number(row.total_value), open_requests: Number(open) }
+      return { ...row, total_value: Number(row.total_value), total_cost: Number(row.total_cost), open_requests: Number(open) }
     }))
 
     // ── сотрудники склада ──────────────────────────────────────────────────

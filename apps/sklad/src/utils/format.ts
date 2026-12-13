@@ -21,6 +21,25 @@ export const isCorrection = (t: MovementType) => t.startsWith('cancel_') || t.st
 
 export const num = (n: number | string | null | undefined) => Number(n || 0).toLocaleString('ru-RU')
 export const money = (n: number | string | null | undefined) => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} ₸`
+/** Себестоимость варианта числом; null — не указана (или не пришла: кладовщику она не видна). */
+export function costOf(v: Pick<Variant, 'cost_price'> | null | undefined) {
+  return v?.cost_price === null || v?.cost_price === undefined || v.cost_price === '' ? null : Number(v.cost_price)
+}
+
+/** Деньги из поля ввода: «1 200,50» → 1200.5; пусто → null; ерунда или минус → NaN. */
+export function parseMoney(text: string | number | null | undefined) {
+  const t = String(text ?? '').replace(/[\s₸]/g, '').replace(',', '.')
+  if (!t)
+    return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= 0 && n <= 1e9 ? Math.round(n * 100) / 100 : Number.NaN
+}
+
+/** Маржа на цене сайта: сколько процентов цены остаётся после себестоимости. */
+export function marginPct(price: number | null | undefined, cost: number | null) {
+  return price && cost !== null ? Math.round((price - cost) / price * 100) : null
+}
+
 export const qtyText = (q: number | null | undefined) => (q === null || q === undefined ? '—' : `${num(q)} шт`)
 
 /** Подпись позиции: «Шопер, Белый». Вариант без товара — «Без товара · SKU». */

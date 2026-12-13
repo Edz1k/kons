@@ -92,7 +92,11 @@ const pickOpen = computed({ get: () => Boolean(pickFor.value), set: v => !v && (
 const q = ref('')
 const found = ref<VariantOption[]>([])
 const variants = ref(new Map<number, VariantOption>())
-const VARIANT_FIELDS = 'id,barcode,sku,stock,reserved_qty,product.id,product.title,product.price,product.description,color.name'
+const BASE_VARIANT_FIELDS = 'id,barcode,sku,stock,reserved_qty,product.id,product.title,product.price,product.description,color.name'
+/** себестоимость со склада — только руководителю: у менеджера поля нет в правах, запрос с ним Directus отклонит */
+const VARIANT_FIELDS = computed(() => (session.isHead ? `${BASE_VARIANT_FIELDS},cost_price` : BASE_VARIANT_FIELDS))
+/** себестоимость варианта на складе; null — не указана или не видна */
+const stockCost = (v: VariantOption | undefined) => (v?.cost_price === null || v?.cost_price === undefined || v.cost_price === '' ? null : n(v.cost_price))
 
 watchDebounced(q, async () => {
   const term = q.value.trim()
@@ -100,7 +104,7 @@ watchDebounced(q, async () => {
     ? []
     : await api<VariantOption[]>('/items/product_variants', {
       query: {
-        fields: VARIANT_FIELDS,
+        fields: VARIANT_FIELDS.value,
         filter: JSON.stringify({ _or: [{ barcode: { _icontains: term } }, { sku: { _icontains: term } }, { product: { title: { _icontains: term } } }, { color: { name: { _icontains: term } } }] }),
         limit: 20,
       },
@@ -110,7 +114,7 @@ watchDebounced(q, async () => {
 watch(() => props.deal.items?.map(i => i.variant).filter(Boolean).join(','), async (ids) => {
   if (!ids)
     return
-  const rows = await api<VariantOption[]>('/items/product_variants', { query: { fields: VARIANT_FIELDS, filter: JSON.stringify({ id: { _in: ids.split(',') } }), limit: -1 } }).catch(() => [])
+  const rows = await api<VariantOption[]>('/items/product_variants', { query: { fields: VARIANT_FIELDS.value, filter: JSON.stringify({ id: { _in: ids.split(',') } }), limit: -1 } }).catch(() => [])
   variants.value = new Map(rows.map(v => [v.id, v]))
 }, { immediate: true })
 
@@ -124,10 +128,13 @@ async function choose(v: VariantOption) {
   pickFor.value = null
   if (!item)
     return
+  // себестоимость со склада у менеджера подставит сервер (crm-rules); руководителю — сразу, чтобы прибыль была видна
+  const cost = stockCost(v)
   await patchItem(props.deal.id, item.id, {
     variant: v.id,
     ...(item.name ? {} : { name: variantLabel(v) }),
     ...(n(item.price) ? {} : { price: n(v.product?.price) }),
+    ...(cost !== null ? { cost } : {}),
   })
 }
 </script>
@@ -173,6 +180,9 @@ async function choose(v: VariantOption) {
             </label>
             <label v-if="hasCost && (!readonly || n(item.cost))" class="space-y-1" title="Закупка товара и расходы на нанесение за штуку. Клиенту и в КП не показывается">
               <span class="text-[11px] font-semibold text-muted-foreground uppercase">Себестоимость, ₸/шт</span>
+              <small v-if="item.variant && stockCost(variants.get(item.variant)) !== null && n(value(item, 'cost')) !== stockCost(variants.get(item.variant))" class="block text-[11px] text-muted-foreground">
+                на складе {{ money(stockCost(variants.get(item.variant))) }}
+              </small>
               <Input :model-value="numText(item, 'cost')" :readonly="readonly" inputmode="decimal" placeholder="не внесена" autocomplete="off" class="h-10 tabular-nums" @update:model-value="v => editNum(item, 'cost', v)" @blur="doneNum(item, 'cost')" />
             </label>
           </div>
@@ -220,6 +230,9 @@ async function choose(v: VariantOption) {
       <div v-if="profit" class="flex justify-between text-sm text-background/70" title="Итого минус себестоимость позиций">
         <span>Прибыль</span><span class="tabular-nums" :class="profit.pct < 20 ? 'text-red-400' : 'text-emerald-400'">{{ money(profit.sum) }} · {{ profit.pct }}%</span>
       </div>
+      <div v-else-if="hasCost && total(liveDeal)" class="text-xs text-background/60">
+        Прибыль посчитается, когда у всех позиций будет себестоимость
+      </div>
       <div v-if="deal.payments" class="mt-2 flex justify-between border-t border-background/15 pt-2 text-sm">
         <span class="text-background/70">Оплачено {{ money(paid(deal)) }}</span>
         <b class="tabular-nums" :class="total(liveDeal) - paid(deal) > 0 ? 'text-primary' : 'text-success'">
@@ -250,7 +263,7 @@ async function choose(v: VariantOption) {
                 <!-- длинное название обрезано; при наведении строка раскрывается целиком, на телефоне (наведения нет) — видно сразу -->
                 <b class="block truncate text-sm group-hover:whitespace-normal group-focus-visible:whitespace-normal pointer-coarse:whitespace-normal">{{ variantLabel(v) || 'Без товара' }}</b>
                 <span v-if="plainText(v.product?.description)" class="mt-0.5 mb-1 hidden text-xs leading-snug text-foreground/80 group-hover:line-clamp-4 group-focus-visible:line-clamp-4 pointer-coarse:line-clamp-4">{{ plainText(v.product?.description) }}</span>
-                <small class="text-xs text-muted-foreground">{{ v.barcode }}<template v-if="v.sku"> · арт. {{ v.sku }}</template><template v-if="v.product?.price"> · {{ money(v.product.price) }}</template></small>
+                <small class="text-xs text-muted-foreground">{{ v.barcode }}<template v-if="v.sku"> · арт. {{ v.sku }}</template><template v-if="v.product?.price"> · {{ money(v.product.price) }}</template><template v-if="stockCost(v) !== null"> · себест. {{ money(stockCost(v)) }}</template></small>
               </span>
               <span class="text-xs font-semibold tabular-nums" :class="free(v) ? 'text-success' : 'text-destructive'">{{ num(free(v)) }} шт</span>
             </button>

@@ -4,14 +4,14 @@ import { cn } from '@brillex/shared/lib/utils'
 import { Download, Plus, Search } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { art, downloadCsv, matches, money, nameOf, num, qtyText, stockState, today } from '~/utils/format'
+import { art, costOf, downloadCsv, matches, money, nameOf, num, qtyText, stockState, today } from '~/utils/format'
 
-/** Остатки: все варианты товаров сайта. Сводка (админ), поиск, фильтры, новый товар, выгрузка в Excel. */
+/** Остатки: все варианты товаров сайта. Сводка и себестоимость (админ), поиск, фильтры, новый товар, выгрузка в Excel. */
 const ui = useUiStore()
 const session = useSessionStore()
 const warehouse = useWarehouseStore()
 
-type Filter = 'all' | 'attn' | 'out' | 'low' | 'unknown' | 'draft' | 'orphan'
+type Filter = 'all' | 'attn' | 'out' | 'low' | 'unknown' | 'draft' | 'orphan' | 'nocost'
 
 const q = ref('')
 const filter = ref<Filter>('all')
@@ -24,6 +24,8 @@ const CHIPS: { id: Filter, label: string, test: (v: Variant) => boolean }[] = [
   { id: 'unknown', label: 'Не пересчитано', test: v => stockState(v).key === 'unknown' },
   { id: 'draft', label: 'Черновики', test: v => v.product?.status === 'draft' },
   { id: 'orphan', label: 'Без товара', test: v => !v.product },
+  // себестоимость видит только админ склада; считаем позиции, которые есть на складе
+  { id: 'nocost', label: 'Без себестоимости', test: v => session.isAdmin && costOf(v) === null && (v.stock ?? 0) > 0 },
 ]
 const chips = computed(() => CHIPS
   .map(c => ({ ...c, count: warehouse.variants.filter(c.test).length }))
@@ -37,7 +39,7 @@ const attention = computed(() => (overview.value ? overview.value.out_count + ov
 
 function exportCsv() {
   downloadCsv(`sklad-ostatki-${today()}.csv`, [
-    ['Штрихкод', 'Товар', 'Цвет', 'Артикул', 'Статус', 'Цена сайта, ₸', 'Остаток, шт', 'Порог', 'Стоимость, ₸'],
+    ['Штрихкод', 'Товар', 'Цвет', 'Артикул', 'Статус', 'Цена сайта, ₸', 'Себестоимость, ₸', 'Остаток, шт', 'Порог', 'Стоимость по цене сайта, ₸', 'Стоимость по себестоимости, ₸'],
     ...list.value.map(v => [
       v.barcode,
       v.product?.title ?? '',
@@ -45,16 +47,18 @@ function exportCsv() {
       art(v),
       v.product ? (v.product.status === 'draft' ? 'черновик' : 'на сайте') : 'без товара',
       v.product?.price ?? '',
+      costOf(v) ?? '',
       v.stock,
       v.min_quantity,
       v.stock !== null && v.product?.price != null ? v.stock * v.product.price : '',
+      v.stock !== null && costOf(v) !== null ? Math.round(v.stock * costOf(v)! * 100) / 100 : '',
     ]),
   ])
 }
 
 // ── новый товар (черновик) ─────────────────────────────────────────────
 const creating = ref(false)
-const emptyForm = () => ({ title: '', color: 'none', sku: '', price: '', min: '' })
+const emptyForm = () => ({ title: '', color: 'none', sku: '', price: '', cost: '', min: '' })
 const form = reactive(emptyForm())
 const formError = ref('')
 
@@ -73,6 +77,7 @@ async function createProduct() {
         color: form.color === 'none' ? null : Number(form.color),
         sku: form.sku,
         price: form.price,
+        cost_price: form.cost,
         min_quantity: form.min,
       },
     })
@@ -104,10 +109,28 @@ async function createProduct() {
   <!-- сводка (админ): одна карточка, чтобы на телефоне список был виден с первого экрана -->
   <section v-if="session.isAdmin && overview" class="mb-4 rounded-3xl bg-foreground p-4 text-background">
     <div class="text-xs font-semibold tracking-wide text-background/60 uppercase">
-      Стоимость склада · по цене сайта
+      Стоимость склада
     </div>
-    <div class="mt-0.5 text-[28px] leading-tight font-black tabular-nums">
-      {{ money(overview.total_value) }}
+    <div class="mt-1 grid grid-cols-2 gap-3">
+      <div>
+        <div class="text-[11px] text-background/60">
+          по себестоимости
+        </div>
+        <div class="text-2xl leading-tight font-black tabular-nums">
+          {{ money(overview.total_cost) }}
+        </div>
+        <button v-if="overview.no_cost_count" type="button" class="text-left text-[11px] text-primary underline-offset-2 hover:underline" @click="filter = 'nocost'">
+          без себестоимости: {{ num(overview.no_cost_count) }} поз.
+        </button>
+      </div>
+      <div>
+        <div class="text-[11px] text-background/60">
+          по цене сайта
+        </div>
+        <div class="text-2xl leading-tight font-black tabular-nums">
+          {{ money(overview.total_value) }}
+        </div>
+      </div>
     </div>
     <div class="mt-3 grid grid-cols-3 gap-2 text-center">
       <div class="rounded-2xl bg-background/10 px-2 py-2">
@@ -168,6 +191,9 @@ async function createProduct() {
         </div>
         <div class="hidden w-28 text-right text-sm text-muted-foreground tabular-nums sm:block">
           {{ v.product?.price == null ? '—' : money(v.product.price) }}
+          <small v-if="session.isAdmin" class="block text-xs" :class="costOf(v) === null && 'text-warning'">
+            {{ costOf(v) === null ? 'себест. —' : `себест. ${money(costOf(v))}` }}
+          </small>
         </div>
         <div class="w-28 text-right">
           <b class="block text-sm tabular-nums">{{ qtyText(v.stock) }}</b>
@@ -220,6 +246,10 @@ async function createProduct() {
           <div class="space-y-1.5">
             <Label for="np-price">Цена сайта, ₸</Label>
             <Input id="np-price" v-model="form.price" inputmode="numeric" />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="np-cost">Себестоимость, ₸</Label>
+            <Input id="np-cost" v-model="form.cost" inputmode="decimal" placeholder="не указана" />
           </div>
           <div class="space-y-1.5">
             <Label for="np-min">Порог «мало»</Label>

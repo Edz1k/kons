@@ -1,5 +1,5 @@
 import type { Deal, Lead, Payment, Stage } from '~/types/crm'
-import { ACTIVE_STAGES, balance, dayOf, n, SOURCES, STAGE_NAME, STAGES, subtotal, total, visitSource } from '~/utils/crm'
+import { ACTIVE_STAGES, balance, dayOf, itemSum, n, SOURCES, STAGE_NAME, STAGES, subtotal, total, visitSource } from '~/utils/crm'
 
 /**
  * Цифры «Сводки». Всё считается в браузере из того, что CRM уже загрузила (сделки с позициями и оплатами, заявки, задачи).
@@ -332,8 +332,47 @@ export function useStats() {
     const revenue = sum(withCost, total)
     const cost = sum(withCost, d => dealCost(d)!)
     const deals = withCost.map(d => ({ deal: d, profit: total(d) - dealCost(d)!, pct: Math.round((total(d) - dealCost(d)!) / total(d) * 100) })).sort((a, b) => a.pct - b.pct)
-    return { revenue, cost, profit: revenue - cost, pct: revenue ? Math.round((revenue - cost) / revenue * 100) : null, deals, missing: rows.filter(d => dealCost(d) === null) }
+    return {
+      revenue,
+      cost,
+      profit: revenue - cost,
+      pct: revenue ? Math.round((revenue - cost) / revenue * 100) : null,
+      deals,
+      missing: rows.filter(d => dealCost(d) === null),
+      products: productMargins(rows),
+      // по менеджерам — только сделки, где себестоимость есть у всех позиций (как и общая маржа)
+      managers: [...group(withCost, d => d.manager ?? '')].map(([id, ds]) => {
+        const r = sum(ds, total)
+        const c = sum(ds, d => dealCost(d)!)
+        return { id: id || null, deals: ds, revenue: r, profit: r - c, pct: r ? Math.round((r - c) / r * 100) : 0 }
+      }).sort((a, b) => b.profit - a.profit),
+    }
   })
+
+  /**
+   * Прибыль по товарам: позиции с себестоимостью из состоявшихся сделок. Товар со склада — один, как бы его
+   * ни назвали в сделке; без склада — по названию. Выручка позиции — с учётом скидки сделки.
+   */
+  function productMargins(rows: Deal[]) {
+    const byKey = new Map<string, { name: string, qty: number, revenue: number, cost: number, deals: Deal[] }>()
+    for (const d of rows) {
+      for (const i of d.items ?? []) {
+        if (i.cost === undefined || i.cost === null || i.cost === '' || !n(i.quantity))
+          continue
+        const key = i.variant ? `v${i.variant}` : `n${i.name.trim().toLowerCase()}`
+        const p = byKey.get(key) ?? { name: i.name.trim() || 'Без названия', qty: 0, revenue: 0, cost: 0, deals: [] }
+        p.qty += n(i.quantity)
+        p.revenue += itemSum(i) * (1 - n(d.discount) / 100)
+        p.cost += n(i.quantity) * n(i.cost)
+        if (!p.deals.includes(d))
+          p.deals.push(d)
+        byKey.set(key, p)
+      }
+    }
+    return [...byKey.values()]
+      .map(p => ({ ...p, profit: p.revenue - p.cost, pct: p.revenue ? Math.round((p.revenue - p.cost) / p.revenue * 100) : 0 }))
+      .sort((a, b) => b.profit - a.profit)
+  }
 
   // ── по неделям ────────────────────────────────────────────────────────
   /** последние 12 недель (с понедельника): пришло денег и новых сделок */

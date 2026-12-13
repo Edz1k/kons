@@ -8,7 +8,8 @@
  *    и шлёт уведомление менеджеру (с пометкой, если сделали меньше, чем заказано);
  *  - отказ записывает, с какой стадии, когда и кто;
  *  - менеджер не может взять клиента или сделку другого менеджера, не дублирует клиента по телефону/Instagram;
- *  - история сделки пишется сама: стадии, макет, ответственный, оплаты, цех.
+ *  - история сделки пишется сама: стадии, макет, ответственный, оплаты, цех;
+ *  - позиция получает себестоимость товара со склада, когда к ней привязали товар (для маржи руководителя).
  *
  * Производные поля пишем в action через knex — у сотрудника на них нет прав, и это правильно.
  */
@@ -399,13 +400,29 @@ export default ({ filter, action }, { database: rootDb, logger, services, getSch
     for (const dealId of new Set(dealIds.filter(Boolean)))
       await syncWarehouseRequest(db, dealId, user)
   }
-  action('crm_deal_items.items.create', async ({ key }, { database, accountability }) => {
+
+  /**
+   * Себестоимость позиции (cost, видит только руководитель — см. crm-stats): выбрали товар со склада — берём
+   * его себестоимость, если на складе она указана. Менеджеру поле не открыто, поэтому пишем через knex.
+   * Руководитель, приславший cost сам, главнее склада. Дальше её держит в курсе склад (warehouse-guard).
+   */
+  async function fillItemCosts(db, keys, payload) {
+    if (!payload || payload.variant === undefined || payload.variant === null || payload.cost !== undefined)
+      return
+    const v = await db('product_variants').where({ id: payload.variant }).first('cost_price')
+    if (v?.cost_price !== null && v?.cost_price !== undefined)
+      await db('crm_deal_items').whereIn('id', keys).update({ cost: v.cost_price })
+  }
+
+  action('crm_deal_items.items.create', async ({ key, payload }, { database, accountability }) => {
     const db = database ?? rootDb
+    await fillItemCosts(db, [key], payload)
     const item = await db('crm_deal_items').where({ id: key }).first('deal')
     await syncItemsDeals(db, [item?.deal], accountability?.user)
   })
-  action('crm_deal_items.items.update', async ({ keys }, { database, accountability }) => {
+  action('crm_deal_items.items.update', async ({ keys, payload }, { database, accountability }) => {
     const db = database ?? rootDb
+    await fillItemCosts(db, keys, payload)
     const rows = await db('crm_deal_items').whereIn('id', keys).select('deal')
     await syncItemsDeals(db, rows.map(r => r.deal), accountability?.user)
   })

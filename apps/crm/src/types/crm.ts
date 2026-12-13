@@ -199,6 +199,8 @@ export interface VariantOption {
   reserved_qty: number | null
   product: { id: number, title: string, price: number | null, description?: string | null } | null
   color: { name: string } | null
+  /** себестоимость 1 шт на складе (decimal строкой); приходит только руководителю */
+  cost_price?: string | number | null
 }
 
 /** Почта CRM (ящик zakaz@): переписка = цепочка писем с одним человеком. */
