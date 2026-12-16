@@ -323,7 +323,7 @@ declare global {
   export type { NoWarehouseAccess } from './stores/session'
   import('./stores/session')
   // @ts-ignore
-  export type { LabelFormat } from './stores/ui'
+  export type { LabelFormat, SaleLine } from './stores/ui'
   import('./stores/ui')
 }
 

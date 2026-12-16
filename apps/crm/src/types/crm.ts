@@ -1,6 +1,7 @@
 export type Role = 'head' | 'mgr' | 'prod'
 export type Stage = 'new' | 'calc' | 'mock' | 'pay' | 'prod' | 'ready' | 'done' | 'lost'
-export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail' | 'regular'
+/** stock — продажа, проведённая в приложении склада: сделка приходит уже закрытой */
+export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail' | 'regular' | 'stock'
 export type Mockup = 'none' | 'wait' | 'ok'
 export type PrState = 'queue' | 'work' | 'done'
 

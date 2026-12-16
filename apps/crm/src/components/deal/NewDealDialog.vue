@@ -18,6 +18,9 @@ const crm = useCrmStore()
 const session = useSessionStore()
 const { createDeal } = useDealActions()
 
+/** «Продажа со склада» ставит только приложение склада */
+const MANUAL_SOURCES = Object.fromEntries(Object.entries(SOURCES).filter(([key]) => key !== 'stock')) as Record<Exclude<Source, 'stock'>, string>
+
 const form = reactive({ title: '', client: null as number | null, source: 'wa' as Source })
 const pickerOpen = ref(false)
 const busy = ref(false)
@@ -81,7 +84,7 @@ async function submit() {
         <Input v-model="form.title" class="h-11" maxlength="200" placeholder="Что заказывают: «Худи с логотипом, 50 шт»" />
         <div class="flex flex-wrap gap-2">
           <button
-            v-for="(name, key) in SOURCES" :key="key" type="button"
+            v-for="(name, key) in MANUAL_SOURCES" :key="key" type="button"
             class="h-9 rounded-full border px-3 text-sm font-semibold transition"
             :class="form.source === key ? 'border-transparent bg-foreground text-background' : 'hover:border-foreground/30'"
             @click="form.source = key"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Variant } from '~/types/warehouse'
 import { cn } from '@brillex/shared/lib/utils'
-import { Download, Plus, Search } from '@lucide/vue'
+import { Download, FileUp, Plus, Search } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { art, costOf, downloadCsv, matches, money, nameOf, num, qtyText, stockState, today } from '~/utils/format'
@@ -56,6 +56,8 @@ function exportCsv() {
   ])
 }
 
+const importing = ref(false)
+
 // ── новый товар (черновик) ─────────────────────────────────────────────
 const creating = ref(false)
 const emptyForm = () => ({ title: '', color: 'none', sku: '', price: '', cost: '', min: '' })
@@ -99,6 +101,9 @@ async function createProduct() {
     <template v-if="session.isAdmin">
       <Button type="button" variant="outline" size="sm" class="hidden sm:inline-flex" @click="exportCsv">
         <Download /> Excel
+      </Button>
+      <Button type="button" variant="outline" size="sm" aria-label="Загрузить себестоимость из Excel" @click="importing = true">
+        <FileUp /> <span class="hidden sm:inline">Загрузить себестоимость</span><span class="sm:hidden">Себест.</span>
       </Button>
       <Button type="button" size="sm" @click="creating = true">
         <Plus /> Товар
@@ -207,6 +212,8 @@ async function createProduct() {
       </li>
     </ul>
   </div>
+
+  <CostImport v-if="session.isAdmin" v-model:open="importing" />
 
   <Dialog v-model:open="creating">
     <DialogContent class="sm:max-w-md">

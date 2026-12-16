@@ -326,17 +326,29 @@ export function useStats() {
   // ── маржа ─────────────────────────────────────────────────────────────
   /** поле «себестоимость» есть в базе (поставлено расширение crm-stats) */
   const hasCostField = computed(() => crm.deals.some(d => (d.items ?? []).some(i => 'cost' in i)))
+  /** прибыль за отрезок по сделкам, где себестоимость есть у всех позиций; null — таких сделок нет */
+  function profitIn(r: Range) {
+    const rows = createdIn(r).filter(d => WON.includes(d.stage) && total(d) > 0 && dealCost(d) !== null)
+    return rows.length ? sum(rows, d => total(d) - dealCost(d)!) : null
+  }
   const margin = computed(() => {
     const rows = won.value.filter(d => total(d) > 0)
     const withCost = rows.filter(d => dealCost(d) !== null)
     const revenue = sum(withCost, total)
     const cost = sum(withCost, d => dealCost(d)!)
+    const losses = lossItems(rows)
+    // отрицательную или нулевую базу в процентах не сравнить — тогда без стрелки
+    const before = profitIn(prevRange.value)
     const deals = withCost.map(d => ({ deal: d, profit: total(d) - dealCost(d)!, pct: Math.round((total(d) - dealCost(d)!) / total(d) * 100) })).sort((a, b) => a.pct - b.pct)
     return {
       revenue,
       cost,
       profit: revenue - cost,
       pct: revenue ? Math.round((revenue - cost) / revenue * 100) : null,
+      delta: withCost.length && before !== null && before > 0 ? delta(revenue - cost, before) : null,
+      /** просадка: сколько потеряли на позициях, проданных дешевле себестоимости (в прибыли это уже учтено) */
+      losses,
+      loss: sum(losses, l => l.loss),
       deals,
       missing: rows.filter(d => dealCost(d) === null),
       products: productMargins(rows),
@@ -348,6 +360,15 @@ export function useStats() {
       }).sort((a, b) => b.profit - a.profit),
     }
   })
+
+  /** Позиции, проданные дешевле себестоимости (с учётом скидки сделки), — от самой большой потери. */
+  function lossItems(rows: Deal[]) {
+    return rows.flatMap(d => (d.items ?? [])
+      .filter(i => i.cost !== undefined && i.cost !== null && i.cost !== '')
+      .map(i => ({ deal: d, name: i.name.trim() || 'Без названия', qty: n(i.quantity), loss: n(i.quantity) * n(i.cost) - itemSum(i) * (1 - n(d.discount) / 100) })))
+      .filter(l => l.loss >= 1)
+      .sort((a, b) => b.loss - a.loss)
+  }
 
   /**
    * Прибыль по товарам: позиции с себестоимостью из состоявшихся сделок. Товар со склада — один, как бы его

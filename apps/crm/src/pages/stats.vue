@@ -311,20 +311,45 @@ function showWeek(w: (typeof s.weeks.value)[number]) {
         Чтобы считать прибыль, у позиций сделки нужна себестоимость. Поле добавит расширение crm-stats на сервере — после этого в позициях появится «Себестоимость, ₸/шт».
       </p>
       <template v-else>
-        <div v-if="s.margin.value.pct !== null" class="grid grid-cols-3 gap-3 text-sm">
+        <div v-if="s.margin.value.pct !== null" class="grid grid-cols-2 gap-3 text-sm">
           <div>
-            <small class="block text-xs text-muted-foreground">Выручка</small>
+            <small class="block text-xs text-muted-foreground">Продали на</small>
             <b class="tabular-nums">{{ money(s.margin.value.revenue) }}</b>
           </div>
           <div>
-            <small class="block text-xs text-muted-foreground">Прибыль</small>
-            <b class="tabular-nums">{{ money(s.margin.value.profit) }}</b>
+            <small class="block text-xs text-muted-foreground">Себестоимость</small>
+            <b class="tabular-nums">{{ money(s.margin.value.cost) }}</b>
+          </div>
+          <div>
+            <small class="block text-xs text-muted-foreground">Заработали</small>
+            <b :class="cn('tabular-nums', s.margin.value.profit < 0 && 'text-destructive')">{{ money(s.margin.value.profit) }}</b>
+            <small v-if="s.margin.value.delta" class="block text-xs" :class="deltaCls(s.margin.value.delta.up)" :title="s.prevHint.value">{{ s.margin.value.delta.text }} {{ s.prevName.value }}</small>
           </div>
           <div>
             <small class="block text-xs text-muted-foreground">Маржа</small>
             <b :class="cn('tabular-nums', s.margin.value.pct < 20 ? 'text-destructive' : 'text-success')">{{ s.margin.value.pct }}%</b>
           </div>
         </div>
+        <div v-if="s.margin.value.losses.length" class="mt-3 border-t pt-3 text-sm">
+          <button type="button" :class="row" class="flex w-full justify-between gap-2" @click="showDeals('Продали дешевле себестоимости', [...new Set(s.margin.value.losses.map(l => l.deal))], sum, `просадка ${money(s.margin.value.loss)}`)">
+            <span class="font-bold">Просадка</span>
+            <b class="text-destructive tabular-nums">−{{ money(s.margin.value.loss) }}</b>
+          </button>
+          <p class="text-xs text-muted-foreground">
+            Продали дешевле себестоимости. В «Заработали» это уже вычтено.
+          </p>
+          <ul class="mt-1 space-y-1">
+            <li v-for="(l, k) in s.margin.value.losses.slice(0, 5)" :key="k">
+              <button type="button" :class="row" class="flex w-full justify-between gap-2" @click="showDeals(`№${l.deal.number}`, [l.deal], sum)">
+                <span class="truncate">{{ l.name }} <small class="text-muted-foreground">· {{ num(l.qty) }} шт · №{{ l.deal.number }}</small></span>
+                <b class="shrink-0 text-destructive tabular-nums">−{{ money(l.loss) }}</b>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <p v-else-if="s.margin.value.pct !== null" class="mt-3 border-t pt-3 text-sm text-muted-foreground">
+          Просадки нет: дешевле себестоимости ничего не продали.
+        </p>
         <ul v-if="s.margin.value.deals.length" class="mt-3 space-y-1 border-t pt-3 text-sm">
           <li class="text-xs text-muted-foreground">
             Наименее выгодные
@@ -359,7 +384,7 @@ function showWeek(w: (typeof s.weeks.value)[number]) {
           </li>
         </ul>
         <p class="mt-3 text-xs text-muted-foreground">
-          Себестоимость товаров со склада подставляется в сделку сама — её задаёт админ склада в карточке товара.
+          Себестоимость товаров со склада подставляется в сделку сама. Её задаёт админ склада: в карточке товара или загрузкой Excel.
         </p>
         <button v-if="s.margin.value.missing.length" type="button" :class="row" class="mt-2 text-xs text-muted-foreground" @click="showDeals('Без себестоимости', s.margin.value.missing, sum)">
           Без себестоимости: {{ s.margin.value.missing.length }} {{ plural(s.margin.value.missing.length, 'заказ', 'заказа', 'заказов') }} — в расчёт не вошли

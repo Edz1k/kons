@@ -10,6 +10,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     Badge: typeof import('@brillex/shared/components/ui/badge/Badge.vue')['default']
     Button: typeof import('@brillex/shared/components/ui/button/Button.vue')['default']
+    CostImport: typeof import('./components/CostImport.vue')['default']
     Dialog: typeof import('@brillex/shared/components/ui/dialog/Dialog.vue')['default']
     DialogContent: typeof import('@brillex/shared/components/ui/dialog/DialogContent.vue')['default']
     DialogDescription: typeof import('@brillex/shared/components/ui/dialog/DialogDescription.vue')['default']
@@ -22,6 +23,7 @@ declare module 'vue' {
     PrintArea: typeof import('./components/PrintArea.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SaleCart: typeof import('./components/SaleCart.vue')['default']
     ScanBox: typeof import('./components/ScanBox.vue')['default']
     Select: typeof import('@brillex/shared/components/ui/select/Select.vue')['default']
     SelectContent: typeof import('@brillex/shared/components/ui/select/SelectContent.vue')['default']

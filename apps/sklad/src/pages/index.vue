@@ -2,16 +2,17 @@
 import type { Component } from 'vue'
 import type { Movement, OpType, Variant } from '~/types/warehouse'
 import { cn } from '@brillex/shared/lib/utils'
-import { Minus, Plus, ScanLine, Search, Undo2 } from '@lucide/vue'
+import { Minus, Plus, ScanLine, Search, ShoppingBag, Undo2 } from '@lucide/vue'
 import { api, ApiError } from '~/api/directus'
 import { art, isMinus, matches, nameOf, num, OP, OP_FORM, qtyText, stockState, userName, when } from '~/utils/format'
 
-/** Операции: приход, списание, возврат по штрихкоду (сканер или поиск). */
+/** Операции: приход, списание, возврат по штрихкоду (сканер или поиск) и продажа — несколько товаров сразу, со сделкой в CRM. */
 const ui = useUiStore()
 const warehouse = useWarehouseStore()
 
-const TYPES: { id: OpType, label: string, icon: Component }[] = [
+const TYPES: { id: OpType | 'sale', label: string, icon: Component }[] = [
   { id: 'receipt', label: 'Приход', icon: Plus },
+  { id: 'sale', label: 'Продажа', icon: ShoppingBag },
   { id: 'issue', label: 'Списание', icon: Minus },
   { id: 'return', label: 'Возврат', icon: Undo2 },
 ]
@@ -19,6 +20,8 @@ const TYPES: { id: OpType, label: string, icon: Component }[] = [
 const STEPS = [10, 50, 100]
 
 const type = ref<OpType>('receipt')
+/** продажа: найденный товар не открывается сам по себе, а ложится в список (ui.sale) */
+const selling = ref(ui.sale.length > 0)
 const code = ref('')
 const picked = ref<Variant | null>(null)
 const qty = ref(1)
@@ -32,6 +35,7 @@ const codeInput = useTemplateRef<{ $el: HTMLInputElement }>('codeInput')
 const qtyInput = useTemplateRef<HTMLInputElement>('qtyInput')
 
 const suggestions = computed(() => (code.value.trim().length < 2 ? [] : warehouse.variants.filter(v => matches(v, code.value)).slice(0, 6)))
+const current = computed(() => (selling.value ? 'sale' : type.value))
 const pickedState = computed(() => (picked.value ? stockState(picked.value) : null))
 const submitLabel = computed(() => `${OP_FORM[type.value].verb} · ${num(qty.value || 0)} шт`)
 
@@ -51,7 +55,39 @@ function vibrate(pattern: number | number[] = 40) {
   catch {}
 }
 
+function setType(id: OpType | 'sale') {
+  selling.value = id === 'sale'
+  result.value = null
+  if (id !== 'sale') {
+    type.value = id
+    return
+  }
+  // товар уже выбран для другой операции — переносим его в продажу
+  if (picked.value) {
+    const item = picked.value
+    const amount = qty.value
+    picked.value = null
+    addToSale(item, amount)
+  }
+}
+
+function addToSale(item: Variant, amount = 1) {
+  const line = ui.sale.find(l => l.barcode === item.barcode)
+  if (line)
+    line.qty = (line.qty || 0) + amount
+  else
+    ui.sale.push({ barcode: item.barcode, qty: amount || 1, price: item.product?.price ? String(item.product.price) : '' })
+}
+
 function pick(item: Variant) {
+  if (selling.value) {
+    addToSale(item)
+    code.value = ''
+    result.value = null
+    scanning.value = false
+    focusCode()
+    return
+  }
   picked.value = item
   code.value = ''
   result.value = null
@@ -144,6 +180,12 @@ async function submit() {
   }
 }
 
+function onSold(r: { ok: boolean, title: string, text: string }) {
+  result.value = r
+  vibrate()
+  loadRecent()
+}
+
 async function loadRecent() {
   try {
     recent.value = await api<Movement[]>('/items/wh_movements', {
@@ -161,6 +203,7 @@ onMounted(() => {
   loadRecent()
   const preset = ui.opsPreset
   if (preset) {
+    selling.value = false
     type.value = preset.type
     pick(warehouse.byBarcode(preset.variant.barcode) ?? preset.variant)
     ui.opsPreset = null
@@ -175,19 +218,19 @@ onMounted(() => {
   <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
     <section class="panel space-y-4 p-4 lg:p-5">
       <!-- тип операции -->
-      <div class="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" role="radiogroup" aria-label="Тип операции">
+      <div class="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1 sm:grid-cols-4" role="radiogroup" aria-label="Тип операции">
         <button
-          v-for="t in TYPES" :key="t.id" type="button" role="radio" :aria-checked="type === t.id"
+          v-for="t in TYPES" :key="t.id" type="button" role="radio" :aria-checked="current === t.id"
           :class="cn('flex h-12 items-center justify-center gap-1.5 rounded-xl text-[15px] font-bold transition active:scale-[0.98]',
-                     type === t.id ? (t.id === 'issue' ? 'bg-destructive text-white shadow-sm' : 'bg-foreground text-background shadow-sm') : 'text-foreground/60')"
-          @click="type = t.id"
+                     current === t.id ? (t.id === 'issue' ? 'bg-destructive text-white shadow-sm' : t.id === 'sale' ? 'bg-primary text-primary-foreground shadow-sm' : 'bg-foreground text-background shadow-sm') : 'text-foreground/60')"
+          @click="setType(t.id)"
         >
           <component :is="t.icon" class="size-4.5" />{{ t.label }}
         </button>
       </div>
 
       <!-- выбор товара: сканер — главное действие, поиск — запасной путь -->
-      <div v-if="!picked" class="space-y-3">
+      <div v-if="!picked || selling" class="space-y-3">
         <Button
           v-if="!scanning" type="button" class="h-20 w-full flex-col gap-1 rounded-2xl bg-foreground text-base text-background hover:bg-foreground/90"
           @click="scanning = true"
@@ -286,6 +329,8 @@ onMounted(() => {
           </Button>
         </form>
       </template>
+
+      <SaleCart v-if="selling" @done="onSold" />
 
       <div v-if="result" role="status" :class="cn('rounded-2xl p-4 text-sm', result.ok ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive')">
         <b class="block">{{ result.title }}</b>

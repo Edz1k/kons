@@ -3,7 +3,8 @@
  * Всё, что меняет остаток, проходит здесь — одной транзакцией в базе Directus.
  *
  *   POST  /warehouse/movements               приход / списание / возврат по штрихкоду
- *   POST  /warehouse/movements/:id/cancel    отмена ошибочной операции (админ склада)
+ *   POST  /warehouse/sales                   продажа со склада: списание + закрытая сделка в CRM с себестоимостью
+ *   POST  /warehouse/movements/:id/cancel    отмена ошибочной операции (админ склада); продажа уходит и из сделки
  *   POST  /warehouse/requests/:id/complete   выдача по заявке (все строки или ничего)
  *   POST  /warehouse/requests/:id/cancel     отменить невыданную заявку (админ склада)
  *   POST  /warehouse/products                новый товар-черновик с вариантом и штрихкодом (админ склада)
@@ -28,6 +29,11 @@ const PLUS = ['receipt', 'return', 'cancel_in', 'adjust_in']
 const MINUS = ['issue', 'cancel_out', 'adjust_out']
 const MAX_QTY = 1_000_000
 const STAFF_EMAIL_DOMAIN = 'warehouse.brillex.kz'
+
+/** Сделки, которые создал склад продажей: источник (crm_deals.source, значение добавляет crm-tasks) и пометка платежа. */
+const SALE_SOURCE = 'stock'
+const SALE_PAYMENT_NOTE = 'Продажа со склада'
+const MAX_SALE_LINES = 100
 
 class WarehouseError extends Error {
   constructor(status, code, message, details) {
@@ -126,6 +132,13 @@ function optionalMoney(value, label) {
   return Math.round(n * 100) / 100
 }
 
+const money = v => `${Math.round(Number(v) || 0).toLocaleString('ru-RU')} ₸`
+const digits = s => String(s ?? '').replace(/\D/g, '')
+/** Телефон → последние 10 цифр; в карточке клиента номеров может быть несколько через запятую (как в crm-rules). */
+const phoneKeys = s => String(s ?? '').split(/[,;]/).map(x => digits(x).slice(-10)).filter(x => x.length === 10)
+/** Сегодня по Алматы, YYYY-MM-DD: у базы время UTC, и ночью дата была бы вчерашней. */
+const almatyToday = () => new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10)
+
 function id(value) {
   const n = Number(value)
   if (!Number.isInteger(n) || n <= 0 || n > 2_147_483_647)
@@ -147,7 +160,7 @@ async function nextBarcode(trx) {
 export default {
   id: 'warehouse',
   handler: (router, { database, services, getSchema, logger }) => {
-    const { UsersService } = services
+    const { ItemsService, UsersService } = services
 
     /** Обёртка: ошибки склада — понятным текстом, остальное — 500 и в лог. */
     const route = fn => async (req, res) => {
@@ -212,12 +225,180 @@ export default {
       })
     }))
 
+    // ── продажа со склада → сделка в CRM ───────────────────────────────────
+
+    /** Клиент CRM по телефону. По имени не ищем: «Ильяс» может оказаться другим Ильясом, а от клиента зависят бонусы. */
+    async function clientByPhone(trx, phone) {
+      const keys = phoneKeys(phone)
+      if (!keys.length)
+        return null
+      const rows = await trx('customer_profiles').whereNotNull('phone').select('id', 'phone', 'manager')
+      const found = rows.filter(c => phoneKeys(c.phone).some(k => keys.includes(k)))
+      return found.length === 1 ? found[0] : null
+    }
+
+    /** Руководители (администраторы Directus) — те же, кому crm-stats шлёт уведомления. */
+    const heads = () => database('directus_users as u')
+      .where('u.status', 'active')
+      .whereExists(function () {
+        this.select(1).from('directus_access as a').join('directus_policies as p', 'p.id', 'a.policy').where('p.admin_access', true).where(w => w.whereColumn('a.user', 'u.id').orWhereColumn('a.role', 'u.role'))
+      })
+      .pluck('u.id')
+
+    /**
+     * Стадию меняем через сервис и уже после транзакции: срабатывают правила CRM (дата закрытия, бонусы клиента,
+     * история), и открытая CRM сразу видит сделку. Не вышло — продажа всё равно проведена, сделка ждёт в «Отгрузке».
+     */
+    async function setDealStage(dealId, changes) {
+      try {
+        await new ItemsService('crm_deals', { schema: await getSchema(), knex: database }).updateOne(dealId, changes)
+      }
+      catch (error) {
+        logger.error(error, `[warehouse] стадия сделки ${dealId}`)
+      }
+    }
+
+    async function notifySale(sale) {
+      try {
+        const notes = new ItemsService('crm_notifications', { schema: await getSchema(), knex: database })
+        const what = `Продажа со склада №${sale.number}${sale.buyer ? ` · ${sale.buyer}` : ''}: ${sale.units} шт на ${money(sale.total)}`
+        // прибыль — только руководителям: менеджерам себестоимость закрыта
+        const profit = sale.cost === null ? 'себестоимость не указана' : sale.total < sale.cost ? `в минус ${money(sale.cost - sale.total)}` : `заработали ${money(sale.total - sale.cost)}`
+        const bosses = new Set(await heads())
+        for (const recipient of new Set([...bosses, sale.manager].filter(Boolean))) {
+          const head = bosses.has(recipient)
+          await notes.createOne({ recipient, deal: sale.deal, kind: 'system', text: head ? `${what}, ${profit}` : what, warn: head && sale.cost !== null && sale.total < sale.cost })
+        }
+      }
+      catch (error) {
+        logger.error(error, `[warehouse] уведомление о продаже ${sale.number}`)
+      }
+    }
+
+    /**
+     * Продажа: товар уходит со склада, а в CRM появляется сделка с теми же позициями, ценой продажи и себестоимостью
+     * на этот момент. Всё одной транзакцией: не хватило одной позиции — не списано ничего и сделки нет.
+     */
+    router.post('/sales', route(async (req) => {
+      const { user } = requireStaff(req)
+      const input = Array.isArray(req.body?.lines) ? req.body.lines : []
+      if (!input.length)
+        throw fail(400, 'EMPTY', 'Добавьте хотя бы один товар')
+      if (input.length > MAX_SALE_LINES)
+        throw fail(400, 'BAD_INPUT', `В одной продаже до ${MAX_SALE_LINES} позиций`)
+      if (typeof req.body?.paid !== 'boolean')
+        throw fail(400, 'BAD_INPUT', 'Укажите, оплачена ли продажа')
+      const lines = input.map((l) => {
+        const barcode = normalizeBarcode(l?.barcode)
+        const price = optionalMoney(l?.price, 'Цена')
+        if (!price)
+          throw fail(400, 'BAD_PRICE', `${barcode}: укажите цену продажи`)
+        return { barcode, quantity: qty(l?.quantity), price }
+      })
+      const buyer = text(req.body?.client_name, 120, 'Покупатель')
+      const phone = text(req.body?.client_phone, 60, 'Телефон')
+      const note = text(req.body?.note, 500, 'Комментарий')
+
+      const sale = await database.transaction(async (trx) => {
+        const found = await trx('product_variants').whereIn('barcode', lines.map(l => l.barcode)).pluck('id')
+        const variants = new Map((await lockInOrder(trx, found)).map(v => [v.barcode, v]))
+        const names = new Map((await trx('product_variants as v').leftJoin('products as p', 'p.id', 'v.product').leftJoin('colors as c', 'c.id', 'v.color').whereIn('v.id', found).select('v.id', 'v.sku', 'p.title', 'c.name as color'))
+          .map(r => [r.id, [r.title ?? `Без товара${r.sku ? ` · ${r.sku}` : ''}`, r.color].filter(Boolean).join(', ').slice(0, 200)]))
+
+        // всё проверяем до создания сделки, чтобы неудачная попытка не съедала номер
+        const need = new Map()
+        for (const l of lines) {
+          const v = variants.get(l.barcode)
+          if (!v)
+            throw fail(404, 'NOT_FOUND', `${l.barcode}: товар не найден`)
+          if (v.stock === null)
+            throw fail(409, 'UNKNOWN_STOCK', `${names.get(v.id)}: остаток неизвестен. Сначала внесите пересчитанное количество через «Приход».`)
+          need.set(l.barcode, (need.get(l.barcode) ?? 0) + l.quantity)
+          if (v.stock < need.get(l.barcode))
+            throw fail(409, 'INSUFFICIENT_STOCK', `${names.get(v.id)}: на складе только ${v.stock} шт.`, { barcode: l.barcode, available: v.stock })
+        }
+
+        const client = await clientByPhone(trx, phone)
+        const total = Math.round(lines.reduce((a, l) => a + l.quantity * l.price, 0))
+        const units = lines.reduce((a, l) => a + l.quantity, 0)
+        const costs = lines.map(l => ({ quantity: l.quantity, cost: variants.get(l.barcode).cost_price }))
+        const cost = costs.some(c => c.cost === null) ? null : costs.reduce((a, c) => a + c.quantity * Number(c.cost), 0)
+
+        const [deal] = await trx('crm_deals').insert({
+          title: `Продажа со склада${buyer ? `: ${buyer}` : ''}`,
+          client: client?.id ?? null,
+          manager: client?.manager ?? null,
+          stage: 'ready',
+          source: SALE_SOURCE,
+          no_print: true,
+          user_created: user,
+        }).returning(['id', 'number'])
+        await trx('crm_deal_items').insert(lines.map((l, i) => {
+          const v = variants.get(l.barcode)
+          return { deal: deal.id, sort: i + 1, name: names.get(v.id), quantity: l.quantity, price: l.price, variant: v.id, cost: v.cost_price }
+        }))
+        if (req.body.paid)
+          await trx('crm_payments').insert({ deal: deal.id, paid_on: almatyToday(), amount: total, note: SALE_PAYMENT_NOTE, user_created: user })
+
+        const balances = []
+        for (const l of lines) {
+          const v = variants.get(l.barcode)
+          const r = await writeMovement(trx, v, { type: 'issue', quantity: l.quantity, note: ['Продажа', buyer, note].filter(Boolean).join(' · '), dealRef: String(deal.number), user })
+          v.stock = r.stock
+          balances.push({ barcode: l.barcode, stock: r.stock })
+        }
+        await trx('crm_deal_log').insert({
+          deal: deal.id,
+          text: [
+            `Продажа со склада: ${lines.length} поз., ${units} шт на ${money(total)}, ${req.body.paid ? 'оплачено' : 'ещё не оплачено'}`,
+            buyer || phone ? `Покупатель: ${[buyer, phone].filter(Boolean).join(', ')}` : null,
+            note,
+          ].filter(Boolean).join('. '),
+          user_created: user,
+        })
+        return { deal: deal.id, number: deal.number, total, units, cost, buyer, manager: client?.manager ?? null, client_found: Boolean(client), balances }
+      })
+
+      await setDealStage(sale.deal, { stage: 'done' })
+      await notifySale(sale)
+      // себестоимость в ответ не отдаём: кладовщику она закрыта
+      return { deal: sale.deal, number: sale.number, total: sale.total, client_found: sale.client_found, balances: sale.balances }
+    }))
+
+    /**
+     * Отменили списание, которое было продажей: позиция уходит и из сделки, иначе в CRM останется выручка за товар,
+     * вернувшийся на склад. Платёж, который создала сама продажа, уменьшаем до новой суммы.
+     */
+    async function cancelSaleLine(trx, m, reason, user) {
+      if (m.type !== 'issue' || m.request || !/^\d{1,9}$/.test(m.deal_ref ?? ''))
+        return null
+      const deal = await trx('crm_deals').where({ number: Number(m.deal_ref), source: SALE_SOURCE }).first('id', 'number', 'discount')
+      if (!deal)
+        return null
+      const note = line => trx('crm_deal_log').insert({ deal: deal.id, text: line, user_created: user })
+      const item = await trx('crm_deal_items').where({ deal: deal.id, variant: m.variant, quantity: m.quantity }).orderBy('id').first()
+      if (!item) {
+        await note(`Склад отменил списание ${m.quantity} шт (${reason}), но такой позиции в сделке уже нет — проверьте сумму`)
+        return { number: deal.number, changed: false }
+      }
+      await trx('crm_deal_items').where({ id: item.id }).delete()
+      const rest = await trx('crm_deal_items').where({ deal: deal.id }).select('quantity', 'price', 'technique_price')
+      const total = Math.round(rest.reduce((a, i) => a + i.quantity * (Number(i.price) + Number(i.technique_price)), 0) * (1 - Number(deal.discount || 0) / 100))
+      const payment = await trx('crm_payments').where({ deal: deal.id, note: SALE_PAYMENT_NOTE }).first('id', 'amount')
+      if (payment && total <= 0)
+        await trx('crm_payments').where({ id: payment.id }).delete()
+      else if (payment && Number(payment.amount) > total)
+        await trx('crm_payments').where({ id: payment.id }).update({ amount: total })
+      await note(`Склад отменил продажу: ${item.name} — ${m.quantity} шт. Причина: ${reason}${payment ? `. Оплата исправлена: ${money(payment.amount)} → ${money(Math.max(0, Math.min(total, Number(payment.amount))))}` : ''}`)
+      return { id: deal.id, number: deal.number, changed: true, empty: !rest.length }
+    }
+
     router.post('/movements/:id/cancel', route(async (req) => {
       const { user } = requireAdmin(req)
       const movementId = id(req.params.id)
       const reason = text(req.body?.reason, 300, 'причину отмены', true)
 
-      return database.transaction(async (trx) => {
+      const cancelled = await database.transaction(async (trx) => {
         const m = await trx('wh_movements').where({ id: movementId }).first()
         if (!m)
           throw fail(404, 'NOT_FOUND', 'Операция не найдена')
@@ -240,8 +421,15 @@ export default {
           reverses: movementId,
           user,
         })
-        return { ...result, deal_ref: m.deal_ref, cancelled_quantity: m.quantity }
+        return { ...result, deal_ref: m.deal_ref, cancelled_quantity: m.quantity, sale: await cancelSaleLine(trx, m, reason, user) }
       })
+      // отменили всё, что продали, — сделки по сути не было
+      if (cancelled.sale?.changed) {
+        await setDealStage(cancelled.sale.id, cancelled.sale.empty
+          ? { stage: 'lost', lost_reason: 'Другое', lost_note: `Продажа отменена на складе: ${reason}` }
+          : { title: (await database('crm_deals').where({ id: cancelled.sale.id }).first('title')).title })
+      }
+      return cancelled
     }))
 
     // ── заявки ─────────────────────────────────────────────────────────────
