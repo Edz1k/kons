@@ -80,3 +80,40 @@ export function getAttributionFields(): Record<string, string> {
     Object.entries(fields).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''),
   )
 }
+
+/** Откуда пришёл посетитель — коротко, для людей: «Google», «Google реклама», «Instagram»; прямой заход — null. */
+export function sourceLabel(): string | null {
+  const a = read()
+  if (!a)
+    return null
+  const src = (a.utm_source ?? '').toLowerCase()
+  const paid = /cpc|ppc|paid|cpm/.test((a.utm_medium ?? '').toLowerCase())
+  let ref = ''
+  try {
+    ref = a.referrer ? new URL(a.referrer).hostname.replace(/^www\./, '') : ''
+  }
+  catch {}
+
+  if (a.gclid || a.gbraid || a.wbraid || (src === 'google' && paid))
+    return 'Google реклама'
+  if (a.yclid || (/yandex|direct/.test(src) && paid))
+    return 'Яндекс Директ'
+  if (a.fbclid || /facebook|instagram|^fb$|^ig$|meta/.test(src) || /instagram\.com|facebook\.com/.test(ref))
+    return 'Instagram'
+  if (a.utm_source)
+    return a.utm_source.slice(0, 40)
+  if (/(?:^|\.)google\./.test(ref))
+    return 'Google'
+  if (/(?:^|\.)(?:yandex\.|ya\.ru)/.test(ref))
+    return 'Яндекс'
+  return ref ? ref.slice(0, 40) : null
+}
+
+/**
+ * Метка в конце сообщения WhatsApp с сайта: «(с сайта, Google)». Её видит менеджер в переписке,
+ * а CRM по ней записывает в заявку, откуда пришёл клиент.
+ */
+export function whatsappTag() {
+  const label = sourceLabel()
+  return label ? `(с сайта, ${label})` : '(с сайта)'
+}

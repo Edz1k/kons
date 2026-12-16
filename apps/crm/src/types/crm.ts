@@ -161,7 +161,7 @@ export interface Lead {
   deal: number | null
   date_created: string
   /** заявки с сайта: какая форма и на какой странице */
-  form?: 'contact' | 'product' | null
+  form?: 'contact' | 'product' | 'whatsapp' | null
   page?: string | null
   /** источник визита — пишет сайт, в админке Directus скрыто */
   utm_source?: string | null
