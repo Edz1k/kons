@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, Bot, MessageCircle, RefreshCw } from '@lucide
 import { useIntervalFn } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { botApi, MODE_NAME } from '~/composables/useBot'
+import { when } from '~/utils/crm'
 
 /**
  * Чаты WhatsApp — окно Wazzup внутри CRM. Переписку, файлы, голосовые и шаблоны рисует сам Wazzup.
@@ -36,6 +37,9 @@ async function load() {
   }
 }
 watch(clientId, load, { immediate: true })
+// ошибки доставки: при открытии «Чатов» — свежие, дальше раз в минуту
+onMounted(() => loadStatus(true))
+useIntervalFn(() => loadStatus(true), 60_000)
 
 /** номера, которые сейчас не работают: Wazzup сам пишет причину в state */
 const brokenChannels = computed(() => (status.value?.channels ?? []).filter(c => c.state !== 'active'))
@@ -102,6 +106,15 @@ async function sync() {
       </Button>
     </div>
 
+    <p v-if="status?.delivery" class="flex items-start gap-2 rounded-2xl bg-destructive/10 p-3 text-sm text-destructive">
+      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+      <span>
+        <b>Сообщения не доходят до клиентов.</b> WhatsApp отклоняет отправку
+        ({{ status.delivery.failed }} за сутки, последнее — {{ when(status.delivery.at) }}): «{{ status.delivery.error }}».
+        <template v-if="status.delivery.lastOk">Последний раз сообщение дошло {{ when(status.delivery.lastOk) }}.</template>
+        Напишите в поддержку Wazzup и проверьте номер в WhatsApp Manager у Meta.
+      </span>
+    </p>
     <p v-for="c in brokenChannels" :key="c.channelId" class="flex items-start gap-2 rounded-2xl bg-warning/10 p-3 text-sm text-warning">
       <AlertTriangle class="mt-0.5 size-4 shrink-0" />
       <span>Номер {{ c.plainId }} ({{ c.transport }}) в Wazzup не работает: {{ c.state }}. Проверьте канал в кабинете Wazzup.</span>

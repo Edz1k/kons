@@ -140,6 +140,9 @@ function hostOf(url: string | null | undefined) {
  * и подробности (кампания, ключевое слово). Только для заявок с сайта.
  */
 export function visitSource(l: Lead): { channel: string, details: string[] } | null {
+  // WhatsApp с кнопки на сайте: метка «(с сайта, Google)» — откуда человек пришёл на сайт
+  if (l.source === 'wa' && l.form === 'whatsapp')
+    return { channel: 'С сайта', details: [l.utm_source || 'прямой заход'] }
   if (l.source !== 'site')
     return null
   const src = (l.utm_source ?? '').toLowerCase()

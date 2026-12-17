@@ -11,9 +11,18 @@ export interface WazzupChannel {
   state: string
 }
 
+/** Последнее исходящее за сутки не доставлено: что ответил WhatsApp, сколько таких и когда последний раз доходило. */
+export interface WazzupDelivery {
+  error: string
+  at: string
+  failed: number
+  lastOk: string | null
+}
+
 export interface WazzupStatus {
   configured: boolean
   channels: WazzupChannel[]
+  delivery?: WazzupDelivery | null
 }
 
 const status = ref<WazzupStatus | null>(null)

@@ -169,6 +169,7 @@ export default {
         data: {
           configured: true,
           channels: (channels ?? []).map(c => ({ channelId: c.channelId, transport: c.transport, plainId: c.plainId, state: c.state })),
+          delivery: await deliveryProblem(),
         },
       })
     }))
@@ -324,7 +325,65 @@ export default {
         receive(req.body.messages)
         bot.record(req.body.messages)
       }
+      if (req.body?.statuses)
+        receiveStatuses(req.body.statuses)
     })
+
+    // ── статусы доставки ─────────────────────────────────────────────────
+    // Wazzup присылает статус каждого исходящего (отправлено / доставлено / прочитано / ошибка).
+    // Храним последний статус сообщения: по ошибкам видно, что номер перестал отправлять и почему.
+    let deliveryReady = null
+    const deliveryTable = () => (deliveryReady ??= database.raw(`create table if not exists crm_wa_delivery (
+      message_id text primary key, channel_id text, status text not null, error text,
+      updated_at timestamptz not null default now())`).catch((error) => {
+      deliveryReady = null
+      throw error
+    }))
+    /** Ошибка Wazzup/Meta → понятная строка: код и описание, иначе как пришло. */
+    function errorText(e) {
+      if (!e)
+        return 'без описания'
+      if (typeof e !== 'object')
+        return String(e).slice(0, 500)
+      const parts = [e.error ?? e.code, e.description ?? e.message].filter(Boolean)
+      return (parts.length ? parts.join(': ') : JSON.stringify(e)).slice(0, 500)
+    }
+    async function receiveStatuses(list) {
+      for (const st of Array.isArray(list) ? list : []) {
+        if (!st?.messageId)
+          continue
+        try {
+          await deliveryTable()
+          const at = new Date(st.timestamp ?? Date.now())
+          const error = st.status === 'error' ? errorText(st.error) : null
+          await database('crm_wa_delivery')
+            .insert({ message_id: String(st.messageId), channel_id: st.channelId ?? null, status: String(st.status ?? ''), error, updated_at: Number.isNaN(at.getTime()) ? new Date() : at })
+            .onConflict('message_id')
+            .merge()
+          if (error)
+            logger.warn(`[crm-wazzup] сообщение не доставлено: ${error} | ${JSON.stringify(st.error ?? null).slice(0, 500)}`)
+        }
+        catch (error) {
+          logger.error(error, '[crm-wazzup] статус доставки не сохранён')
+        }
+      }
+    }
+    /** Последнее за сутки — ошибка? Тогда номер, скорее всего, не отправляет: что пишет WhatsApp и когда последний раз доходило. */
+    async function deliveryProblem() {
+      try {
+        await deliveryTable()
+        const dayAgo = new Date(Date.now() - 86400000)
+        const last = await database('crm_wa_delivery').where('updated_at', '>=', dayAgo).orderBy('updated_at', 'desc').first('status', 'error', 'updated_at')
+        if (last?.status !== 'error')
+          return null
+        const ok = await database('crm_wa_delivery').whereIn('status', ['delivered', 'read']).orderBy('updated_at', 'desc').first('updated_at')
+        const [{ n }] = await database('crm_wa_delivery').where({ status: 'error' }).where('updated_at', '>=', dayAgo).count({ n: '*' })
+        return { error: last.error, at: last.updated_at, failed: Number(n), lastOk: ok?.updated_at ?? null }
+      }
+      catch {
+        return null
+      }
+    }
 
     async function connectWebhook() {
       const current = await wazzup('GET', '/webhooks').catch(() => null)

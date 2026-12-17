@@ -135,7 +135,10 @@ export function createIncoming({ database, create, staffIds, logger }) {
     }
 
     const manager = client.manager ?? null
+    // кнопка WhatsApp на сайте дописывает в сообщение «(с сайта, Google)» — запоминаем, откуда пришёл клиент
+    const tag = /\(с сайта(?:,\s*([^()]{1,60}))?\)\s*$/i.exec(String(m.text ?? ''))
     const id = await create('crm_leads', {
+      ...(tag ? { form: 'whatsapp', utm_source: tag[1]?.trim() || null } : {}),
       source: 'wa',
       status: 'new',
       sender: [waName, `+${chatId}`].filter(Boolean).join(', ').slice(0, 255),
