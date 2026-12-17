@@ -60,19 +60,16 @@ export function initials(name: string) {
   return String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()
 }
 
+/** Дата операции полностью: «17.12.2026, 11:10» — без «сегодня»/«вчера», чтобы в журнале и выгрузке было однозначно. */
 export function when(ts: string | null | undefined) {
   if (!ts)
     return '—'
   const d = new Date(ts)
-  const now = new Date()
+  if (Number.isNaN(d.getTime()))
+    return '—'
+  const date = d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
   const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-  if (d.toDateString() === now.toDateString())
-    return `сегодня, ${time}`
-  const y = new Date(now)
-  y.setDate(now.getDate() - 1)
-  if (d.toDateString() === y.toDateString())
-    return `вчера, ${time}`
-  return `${d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: d.getFullYear() === now.getFullYear() ? undefined : '2-digit' })}, ${time}`
+  return `${date}, ${time}`
 }
 
 export type StockKey = 'ok' | 'low' | 'out' | 'unknown'
