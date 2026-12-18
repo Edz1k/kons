@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Lead } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Check, Inbox, Megaphone, Phone, Plus } from '@lucide/vue'
+import { Check, Inbox, Megaphone, Phone, Plus, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { phoneHref, SOURCES, visitSource, when } from '~/utils/crm'
@@ -67,6 +67,30 @@ async function take(l: Lead) {
   }
 }
 
+const { confirm } = useConfirm()
+
+/** Удалить заявку (спам, тест, дубль) — только руководитель: у менеджера на сервере нет права удалять заявки. Клиент остаётся. */
+async function removeLead(l: Lead) {
+  const name = l.client ? crm.clientName(l.client) : l.company || l.sender || 'без имени'
+  const ok = await confirm({
+    title: `Удалить заявку «${name}»?`,
+    description: 'Заявка пропадёт из «Входящих» — вернуть нельзя. Клиент и его сделки останутся.',
+    action: 'Удалить',
+    danger: true,
+  })
+  if (!ok)
+    return
+  try {
+    await api(`/items/crm_leads/${l.id}`, { method: 'DELETE' })
+    crm.leads = crm.leads.filter(x => x.id !== l.id)
+    toast.success('Заявка удалена')
+  }
+  catch (error) {
+    toast.error((error as Error).message)
+    await crm.loadLeads()
+  }
+}
+
 function toDeal(l: Lead | null) {
   leadForDeal.value = l
   newDealOpen.value = true
@@ -122,6 +146,9 @@ function toDeal(l: Lead | null) {
           <Phone />
         </Button>
         <WhatsappButton :client="l.client" :phone="l.client ? crm.clientById.get(l.client)?.phone ?? l.sender : l.sender" />
+        <Button v-if="session.isHead" type="button" variant="ghost" size="icon" class="rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Удалить заявку" title="Удалить заявку" @click="removeLead(l)">
+          <Trash2 />
+        </Button>
         <template v-if="l.status === 'new'">
           <Button v-if="!l.manager" type="button" variant="outline" class="ml-auto rounded-full" :disabled="taking === l.id" @click="take(l)">
             Взять себе
