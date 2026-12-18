@@ -103,11 +103,15 @@ async function create() {
       </form>
 
       <template v-else>
-        <div class="sticky top-0 z-10 -mx-6 -my-2 bg-background px-6 py-2">
+        <!-- поиск и «Новый клиент» вверху и не уезжают при прокрутке — на телефоне не надо листать список до конца -->
+        <div class="sticky top-0 z-10 -mx-6 -my-2 space-y-2 bg-background px-6 py-2">
           <div class="relative">
             <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input v-model="q" type="search" class="h-11 pl-9" placeholder="Компания, телефон, Instagram" />
           </div>
+          <Button type="button" variant="outline" class="h-11 w-full border-dashed" @click="creating = true; form.company_name ||= q.trim()">
+            <Plus /> Новый клиент
+          </Button>
         </div>
         <ul class="divide-y rounded-xl border">
           <li v-for="c in found" :key="c.id">
@@ -125,9 +129,6 @@ async function create() {
             Ничего не нашлось
           </li>
         </ul>
-        <Button type="button" variant="outline" class="h-11 w-full border-dashed" @click="creating = true; form.company_name ||= q.trim()">
-          <Plus /> Новый клиент
-        </Button>
       </template>
     </DialogContent>
   </Dialog>
