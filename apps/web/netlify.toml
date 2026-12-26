@@ -21,6 +21,11 @@ NODE_VERSION = "20"
 # только если файла по адресу нет (у Velvet-box старый и новый адрес отличаются лишь регистром —
 # с force при регистронезависимом сравнении получилась бы петля).
 [[redirects]]
+from = "/privacy-policy"
+to = "/privacy"
+status = 301
+
+[[redirects]]
 from = "/product/beydzh_zhestkiy"
 to = "/product/beydzh-zhestkiy"
 status = 301

@@ -145,7 +145,7 @@ async function submitForm() {
               <span class="text-sm text-slate-600 leading-6 md:text-base md:leading-6">
                 Я даю согласие на
                 <a
-                  href="/privacy-policy"
+                  href="/privacy"
                   target="_blank"
                   class="text-slate-900 underline underline-offset-4"
                 >

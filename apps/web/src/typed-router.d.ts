@@ -32,11 +32,13 @@ declare module 'vue-router/auto-routes' {
     '/novogodnie-podarki': RouteRecordInfo<'/novogodnie-podarki', '/novogodnie-podarki', Record<never, never>, Record<never, never>>,
     '/odezhda-s-logotipom': RouteRecordInfo<'/odezhda-s-logotipom', '/odezhda-s-logotipom', Record<never, never>, Record<never, never>>,
     '/portfolio': RouteRecordInfo<'/portfolio', '/portfolio', Record<never, never>, Record<never, never>>,
+    '/privacy': RouteRecordInfo<'/privacy', '/privacy', Record<never, never>, Record<never, never>>,
     '/product/[slug]': RouteRecordInfo<'/product/[slug]', '/product/:slug', { slug: ParamValue<true> }, { slug: ParamValue<false> }>,
     '/profile': RouteRecordInfo<'/profile', '/profile', Record<never, never>, Record<never, never>>,
     '/README': RouteRecordInfo<'/README', '/README', Record<never, never>, Record<never, never>>,
     '/register': RouteRecordInfo<'/register', '/register', Record<never, never>, Record<never, never>>,
     '/suvenirnaya-produkciya': RouteRecordInfo<'/suvenirnaya-produkciya', '/suvenirnaya-produkciya', Record<never, never>, Record<never, never>>,
+    '/terms': RouteRecordInfo<'/terms', '/terms', Record<never, never>, Record<never, never>>,
     '/welcome-pack': RouteRecordInfo<'/welcome-pack', '/welcome-pack', Record<never, never>, Record<never, never>>,
   }
 }
