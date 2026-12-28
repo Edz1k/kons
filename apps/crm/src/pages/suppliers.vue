@@ -17,20 +17,9 @@ const list = computed(() => {
   const term = q.value.trim().toLowerCase()
   const d = digits(term)
   return crm.suppliers.filter(s => !term
-    || [s.name, s.contact, s.wechat, s.products, s.place, s.note].some(v => v?.toLowerCase().includes(term))
+    || [s.name, s.contact, s.products, s.place, s.note].some(v => v?.toLowerCase().includes(term))
     || (d.length >= 4 && digits(s.phone).includes(d)))
 })
-
-/** По WeChat ID чат ссылкой не открыть — копируем, дальше вставляют в поиск WeChat. */
-async function copyWechat(id: string) {
-  try {
-    await navigator.clipboard.writeText(id)
-    toast.success(`WeChat ID «${id}» скопирован — вставьте в поиск WeChat`)
-  }
-  catch {
-    toast(`WeChat ID: ${id}`)
-  }
-}
 
 const open = ref(false)
 const editing = ref<Supplier | null>(null)
@@ -56,16 +45,13 @@ function show(s: Supplier | null) {
       <button type="button" class="min-w-0 flex-1 text-left" @click="show(s)">
         <b class="block text-sm">{{ s.name }}</b>
         <span v-if="s.products" class="mt-0.5 block text-sm text-foreground/80">{{ s.products }}</span>
-        <small class="mt-1 block text-xs text-muted-foreground">{{ [s.place, s.contact, s.phone, s.wechat && `WeChat: ${s.wechat}`].filter(Boolean).join(' · ') || 'без контактов' }}</small>
+        <small class="mt-1 block text-xs text-muted-foreground">{{ [s.place, s.contact, s.phone].filter(Boolean).join(' · ') || 'без контактов' }}</small>
         <span v-if="s.note" class="mt-2 line-clamp-3 text-xs whitespace-pre-line text-muted-foreground">{{ s.note }}</span>
       </button>
       <Button v-if="phoneHref(s.phone)" as="a" :href="phoneHref(s.phone)" variant="ghost" size="icon" class="shrink-0 rounded-full" aria-label="Позвонить">
         <Phone />
       </Button>
       <WhatsappButton :client="s.client" :phone="s.phone" variant="ghost" class="shrink-0" />
-      <Button v-if="s.wechat" type="button" variant="ghost" size="sm" class="shrink-0 rounded-full px-2 text-xs text-success" title="Скопировать WeChat ID" @click="copyWechat(s.wechat)">
-        WeChat
-      </Button>
     </li>
   </ul>
   <div v-else class="grid place-items-center gap-2 py-20 text-center text-muted-foreground">

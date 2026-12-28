@@ -15,7 +15,7 @@ const open = defineModel<boolean>('open', { required: true })
 const crm = useCrmStore()
 const { confirm } = useConfirm()
 const busy = ref(false)
-const form = reactive({ name: '', contact: '', phone: '', wechat: '', products: '', place: '', note: '' })
+const form = reactive({ name: '', contact: '', phone: '', products: '', place: '', note: '' })
 
 watch(open, (v) => {
   if (!v)
@@ -40,7 +40,6 @@ async function save() {
       name: form.name.trim(),
       contact: form.contact.trim() || null,
       phone: form.phone.trim() || null,
-      wechat: form.wechat.trim() || null,
       products: form.products.trim() || null,
       place: form.place.trim() || null,
       note: form.note.trim() || null,
@@ -98,10 +97,7 @@ async function remove() {
           <Input v-model="form.contact" class="h-11" maxlength="200" placeholder="Контактное лицо" />
           <Input v-model="form.place" class="h-11" maxlength="200" placeholder="Город или страна" />
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <Input v-model="form.phone" class="h-11" type="tel" maxlength="60" placeholder="Телефон" />
-          <Input v-model="form.wechat" class="h-11" maxlength="100" placeholder="WeChat ID" autocapitalize="none" />
-        </div>
+        <Input v-model="form.phone" class="h-11" type="tel" maxlength="60" placeholder="Телефон" />
         <Textarea v-model="form.note" maxlength="5000" placeholder="Заметка: цены, сроки, минимальный заказ" />
         <p v-if="same" class="rounded-xl bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
           Этот номер уже есть в поставщиках: «{{ same.name }}»
