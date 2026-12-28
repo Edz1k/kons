@@ -21,6 +21,9 @@
  * признакам: телефон (последние 10 цифр), Instagram, email из карточки или точное название компании из формы.
  * Заявки от новых людей видят все менеджеры во «Входящих».
  *
+ * Телефон есть в журнале поставщиков (crm_suppliers) — заявка сразу в «Разобранных», менеджеров не отвлекаем,
+ * уведомление только руководителям. То же правило для WhatsApp — в directus-extension-crm-wazzup, incoming.js.
+ *
  * Вместе с заявкой сайт присылает, откуда пришёл посетитель: UTM-метки, ID кликов рекламы (gclid/gbraid/wbraid —
  * Google Ads, yclid — Директ, fbclid — Meta), страницу входа, реферер и ClientID Метрики/GA4. Всё это лежит
  * в заявке как есть: по gclid/yclid потом можно вернуть в рекламу офлайн-конверсию «сделка закрыта».
@@ -108,6 +111,25 @@ export async function matchClient(db, from, company) {
   return null
 }
 
+/** Поставщик из журнала по телефону; таблицы может ещё не быть — тогда поставщиков нет. */
+async function findSupplier(db, phone) {
+  const keys = phoneKeys(phone)
+  if (!keys.length)
+    return null
+  const rows = await db('crm_suppliers').whereNotNull('phone').select('id', 'name', 'phone', 'client').catch(() => [])
+  return rows.find(s => phoneKeys(s.phone).some(k => keys.includes(k))) ?? null
+}
+
+/** Руководители CRM — активные администраторы Directus. */
+function headIds(db) {
+  return db('directus_users as u')
+    .where('u.status', 'active')
+    .whereExists(function () {
+      this.select(1).from('directus_access as a').join('directus_policies as p', 'p.id', 'a.policy').where('p.admin_access', true).where(w => w.whereColumn('a.user', 'u.id').orWhereColumn('a.role', 'u.role'))
+    })
+    .pluck('u.id')
+}
+
 export default {
   id: 'crm',
   handler: (router, { database, logger, services, getSchema }) => {
@@ -154,6 +176,24 @@ export default {
           return fail(res, 400, 'Укажите телефон или текст заявки')
 
         const sender = [name, company, phone].filter(Boolean).join(', ') || 'Форма сайта'
+        const supplier = await findSupplier(database, phone)
+        if (supplier) {
+          await database('crm_leads').insert({
+            source: 'site',
+            status: 'done',
+            sender,
+            text: text || 'Заявка с сайта',
+            company: company || null,
+            client: supplier.client ?? null,
+            form,
+            page: str(b.page, 300) || null,
+            ...tracking(b),
+          })
+          for (const recipient of await headIds(database))
+            await database('crm_notifications').insert({ recipient, kind: 'lead', text: `Поставщик ${supplier.name} пишет с сайта: ${(text || 'просит связаться').replace(/\s+/g, ' ')}`.slice(0, 250) })
+          return res.status(201).json({ data: { ok: true } })
+        }
+
         let client = await matchClient(database, sender, company)
         // новый человек с телефоном — сразу заводим ничьего клиента (как в WhatsApp):
         // кто первым возьмёт заявку, за тем он и закрепится, вручную вводить клиента не нужно

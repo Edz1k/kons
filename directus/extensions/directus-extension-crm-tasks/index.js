@@ -62,6 +62,9 @@ export default ({ filter, action, schedule }, { services, getSchema, database: r
     await allowValue('crm_deals', 'source', 'crm_deals_source_check', 'regular')
     // …и продажа, проведённая в приложении склада (directus-extension-warehouse, POST /warehouse/sales)
     await allowValue('crm_deals', 'source', 'crm_deals_source_check', 'stock')
+    // …и маркетплейс Satu.kz
+    await allowValue('crm_deals', 'source', 'crm_deals_source_check', 'satu')
+    await allowValue('crm_deals', 'source', 'crm_deals_source_check', 'wechat')
     const schema = await getSchema()
     if (!schema.collections.crm_tasks) {
       await new services.CollectionsService({ schema, knex: rootDb }).createOne({

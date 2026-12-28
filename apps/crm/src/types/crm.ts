@@ -1,7 +1,7 @@
 export type Role = 'head' | 'mgr' | 'prod'
 export type Stage = 'new' | 'calc' | 'mock' | 'pay' | 'prod' | 'ready' | 'done' | 'lost'
 /** stock — продажа, проведённая в приложении склада: сделка приходит уже закрытой */
-export type Source = 'wa' | 'ig' | 'tg' | 'site' | 'call' | 'mail' | 'regular' | 'stock'
+export type Source = 'wa' | 'ig' | 'tg' | 'wechat' | 'site' | 'call' | 'mail' | 'satu' | 'regular' | 'stock'
 export type Mockup = 'none' | 'wait' | 'ok'
 export type PrState = 'queue' | 'work' | 'done'
 
@@ -156,6 +156,7 @@ export interface Supplier {
   name: string
   contact: string | null
   phone: string | null
+  wechat: string | null
   products: string | null
   place: string | null
   note: string | null

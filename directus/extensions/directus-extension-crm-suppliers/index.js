@@ -21,6 +21,7 @@ export default (_hooks, { services, getSchema, database: rootDb, logger }) => {
         text('name', 'Компания или имя', true),
         text('contact', 'Контактное лицо'),
         text('phone', 'Телефон'),
+        text('wechat', 'WeChat ID'),
         text('products', 'Что поставляет'),
         text('place', 'Город или страна'),
         { field: 'note', type: 'text', meta: { interface: 'input-multiline', note: 'Цены, сроки, минимальный заказ' }, schema: { is_nullable: true } },
