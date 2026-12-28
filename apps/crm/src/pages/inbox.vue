@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Lead } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { Check, Inbox, Megaphone, Phone, Plus, Trash2 } from '@lucide/vue'
+import { Check, Inbox, Megaphone, Phone, Plus, Trash2, Truck } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
 import { phoneHref, SOURCES, visitSource, when } from '~/utils/crm'
@@ -91,6 +91,28 @@ async function removeLead(l: Lead) {
   }
 }
 
+/** «В поставщики»: пишет не клиент, а поставщик. Сохраняем в журнал, заявка уходит в разобранные без сделки. */
+const supplierLead = ref<Lead | null>(null)
+const supplierOpen = computed({ get: () => Boolean(supplierLead.value), set: v => !v && (supplierLead.value = null) })
+const supplierInitial = computed(() => {
+  const l = supplierLead.value
+  if (!l)
+    return undefined
+  const c = l.client ? crm.clientById.get(l.client) : null
+  return {
+    name: c?.company_name || l.company || '',
+    contact: c?.contact_name && c.contact_name !== c.company_name ? c.contact_name : '',
+    phone: c?.phone || l.sender?.match(/\+?\d[\d\s()-]{8,}/)?.[0].trim() || '',
+    note: l.text ?? '',
+    client: l.client,
+  }
+})
+async function supplierSaved() {
+  const l = supplierLead.value
+  if (l)
+    await patchLead(l, { status: 'done' })
+}
+
 function toDeal(l: Lead | null) {
   leadForDeal.value = l
   newDealOpen.value = true
@@ -149,6 +171,9 @@ function toDeal(l: Lead | null) {
         <Button v-if="session.isHead" type="button" variant="ghost" size="icon" class="rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Удалить заявку" title="Удалить заявку" @click="removeLead(l)">
           <Trash2 />
         </Button>
+        <Button v-if="session.isHead && l.status === 'new'" type="button" variant="ghost" class="rounded-full text-muted-foreground" @click="supplierLead = l">
+          <Truck /> В поставщики
+        </Button>
         <template v-if="l.status === 'new'">
           <Button v-if="!l.manager" type="button" variant="outline" class="ml-auto rounded-full" :disabled="taking === l.id" @click="take(l)">
             Взять себе
@@ -177,6 +202,7 @@ function toDeal(l: Lead | null) {
   </div>
 
   <NewDealDialog v-model:open="newDealOpen" :lead="leadForDeal" />
+  <SupplierDialog v-if="session.isHead" v-model:open="supplierOpen" :initial="supplierInitial" hint="Заявка уйдёт в разобранные, сделка не создаётся" @saved="supplierSaved" />
 </template>
 
 <route lang="yaml">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Client, Deal, Mockup, Source } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, CalendarDays, Mail, Megaphone, PenSquare, Phone, Trash2, UserRound } from '@lucide/vue'
+import { AlertTriangle, CalendarDays, Mail, Megaphone, PenSquare, Phone, Trash2, Truck, UserRound } from '@lucide/vue'
 import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource } from '~/utils/crm'
 import { mailDate } from '~/utils/mail'
 
@@ -66,6 +66,24 @@ async function removeDeal() {
     danger: true,
   })
   if (ok && await deleteDeal(d))
+    open.value = false
+}
+
+/**
+ * Сделка оказалась поставщиком: карточка — в журнал, сделка удаляется. Только пустая: позиции и оплаты
+ * удалились бы вместе с ней.
+ */
+const supplierOpen = ref(false)
+const canBeSupplier = computed(() => session.isHead && deal.value && !deal.value.items?.length && !deal.value.payments?.length)
+const supplierInitial = computed(() => ({
+  name: client.value?.company_name || deal.value?.title || '',
+  contact: client.value?.contact_name && client.value.contact_name !== client.value.company_name ? client.value.contact_name : '',
+  phone: client.value?.phone ?? '',
+  note: client.value ? deal.value?.title ?? '' : '',
+  client: deal.value?.client ?? null,
+}))
+async function supplierSaved() {
+  if (deal.value && await deleteDeal(deal.value))
     open.value = false
 }
 const clientOpen = ref(false)
@@ -300,7 +318,11 @@ const visit = computed(() => {
             </fieldset>
           </section>
 
-          <div v-if="session.isHead" class="flex justify-center">
+          <div v-if="session.isHead" class="flex flex-wrap justify-center gap-2">
+            <Button v-if="canBeSupplier" type="button" variant="ghost" size="sm" @click="supplierOpen = true">
+              <Truck /> В поставщики
+            </Button>
+            <SupplierDialog v-model:open="supplierOpen" :initial="supplierInitial" :hint="`Сделка №${deal.number} удалится с доски вместе с историей и задачами`" @saved="supplierSaved" />
             <Button type="button" variant="ghost" size="sm" class="text-destructive hover:bg-destructive/10 hover:text-destructive" @click="removeDeal">
               <Trash2 /> Удалить сделку
             </Button>

@@ -150,6 +150,20 @@ export interface WarehouseRequestRef {
   completed_at: string | null
 }
 
+/** Журнал поставщиков — видят только руководители (directus-extension-crm-suppliers) */
+export interface Supplier {
+  id: number
+  name: string
+  contact: string | null
+  phone: string | null
+  products: string | null
+  place: string | null
+  note: string | null
+  /** карточка его номера в WhatsApp — чтобы открыть переписку в CRM */
+  client: number | null
+  date_created: string | null
+}
+
 export interface Lead {
   id: number
   source: Source

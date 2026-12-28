@@ -254,7 +254,9 @@ export function useStats() {
   })
 
   // ── заявки → сделки → деньги ──────────────────────────────────────────
-  const leadsIn = computed(() => crm.leads.filter(l => inRange(l.date_created)))
+  /** заявка от поставщика — не клиент: в рекламу и скорость ответа не идёт */
+  const supplierClients = computed(() => new Set(crm.suppliers.map(s => s.client).filter(Boolean)))
+  const leadsIn = computed(() => crm.leads.filter(l => inRange(l.date_created) && !(l.client && !l.deal && supplierClients.value.has(l.client))))
   const channelOf = (l: Lead) => visitSource(l)?.channel ?? SOURCES[l.source]
   const channels = computed(() => [...group(leadsIn.value, channelOf)].map(([name, leads]) => {
     const deals = leads.map(l => (l.deal ? crm.dealById.get(l.deal) : undefined)).filter((d): d is Deal => Boolean(d))

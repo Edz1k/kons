@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import ProfileDialog from '@brillex/shared/components/app/ProfileDialog.vue'
-import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
+import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, Truck, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
 import { api } from '~/api/directus'
 import { initials, when } from '~/utils/crm'
 
@@ -31,6 +31,7 @@ const MAIN: NavItem[] = [
 const MORE: NavItem[] = [
   { to: '/chats', title: 'Чаты', icon: MessageCircle },
   { to: '/clients', title: 'Клиенты', icon: UsersRound },
+  { to: '/suppliers', title: 'Поставщики', icon: Truck, head: true },
   { to: '/stats', title: 'Сводка', icon: BarChart3, head: true },
   { to: '/staff', title: 'Сотрудники', icon: Users, head: true },
 ]
@@ -56,6 +57,9 @@ function openNotification(id: number, deal: number | null, lead: number | null, 
     router.push({ path: '/deals', query: { deal } })
   else if (lead)
     router.push('/inbox')
+  // сообщение без сделки и заявки — пишет поставщик (уведомление только у руководителя)
+  else if (kind === 'lead' && session.isHead)
+    router.push('/suppliers')
   else if (kind === 'chat')
     router.push({ path: '/chats', query: { bot: '1' } })
 }

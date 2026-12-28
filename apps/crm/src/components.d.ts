@@ -59,6 +59,7 @@ declare module 'vue' {
     SheetTitle: typeof import('@brillex/shared/components/ui/sheet/SheetTitle.vue')['default']
     StageBar: typeof import('./components/deal/StageBar.vue')['default']
     StatsDrill: typeof import('./components/StatsDrill.vue')['default']
+    SupplierDialog: typeof import('./components/supplier/SupplierDialog.vue')['default']
     TaskDialog: typeof import('./components/deal/TaskDialog.vue')['default']
     Textarea: typeof import('@brillex/shared/components/ui/textarea/Textarea.vue')['default']
     Toaster: typeof import('@brillex/shared/components/ui/sonner/Sonner.vue')['default']

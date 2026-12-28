@@ -6,6 +6,7 @@
  *    с «Взять себе» клиент закрепляется за ним и сразу появляется его сделка «Новая» (CRM, страница «Входящие»);
  *  - знакомый клиент без открытой сделки: заявка сразу его менеджеру (или ничья, если клиент ничей);
  *  - у клиента уже есть неразобранная заявка: вторую не создаём, напоминаем тому, кто её ведёт;
+ *  - номер есть в журнале поставщиков (crm_suppliers): заявки нет, сообщаем только руководителям;
  *  - у клиента есть открытая сделка: сообщение — в историю сделки и уведомление менеджеру.
  *    Чтобы переписка не забивала историю и уведомления, по одной заявке/сделке пишем не чаще раза в QUIET_MS.
  *
@@ -57,9 +58,10 @@ export function isIncoming(m) {
  * @param {import('knex').Knex} deps.database
  * @param {(collection: string, data: object) => Promise<number|string>} deps.create  создать запись с событиями Directus
  * @param {() => Promise<string[]>} deps.staffIds  кому сообщать о ничьей сделке
+ * @param {() => Promise<string[]>} deps.headIds  руководители: только им — о поставщиках
  * @param {{ info: Function, error: Function }} deps.logger
  */
-export function createIncoming({ database, create, staffIds, logger }) {
+export function createIncoming({ database, create, staffIds, headIds, logger }) {
   const seen = new Set() // messageId уже разобранных — Wazzup может прислать повторно
   const lastNote = new Map() // «deal:id» / «lead:id» → когда последний раз писали
   let queue = Promise.resolve()
@@ -101,15 +103,18 @@ export function createIncoming({ database, create, staffIds, logger }) {
 
     const clients = await database('customer_profiles').whereNotNull('phone').select('id', 'company_name', 'contact_name', 'phone', 'manager')
     let client = clients.find(c => phoneKeys(c.phone).includes(key)) ?? null
-    if (!client) {
+    // журнала может ещё не быть — тогда поставщиков нет
+    const suppliers = await database('crm_suppliers').whereNotNull('phone').select('id', 'name', 'phone').catch(() => [])
+    const supplier = suppliers.find(s => phoneKeys(s.phone).includes(key)) ?? null
+    if (!client && !supplier) {
       const name = waName || `+${chatId}`
       const id = await create('customer_profiles', { company_name: name, contact_name: waName || null, phone: `+${chatId}` })
       client = { id, company_name: name, manager: null }
       logger.info(`[crm-wazzup] новый клиент из WhatsApp: ${id}`)
     }
-    const who = client.company_name || client.contact_name || `+${chatId}`
+    const who = supplier?.name || client.company_name || client.contact_name || `+${chatId}`
 
-    const open = await database('crm_deals')
+    const open = client && await database('crm_deals')
       .where({ client: client.id })
       .whereNotIn('stage', OPEN_STAGES_EXCLUDED)
       .orderBy('id', 'desc')
@@ -121,6 +126,12 @@ export function createIncoming({ database, create, staffIds, logger }) {
       await create('crm_deal_log', { deal: open.id, text: `WhatsApp: «${said}»` })
       const recipients = open.manager ? [open.manager] : client.manager ? [client.manager] : await staffIds()
       await notify(recipients, { deal: open.id }, `${who} пишет в WhatsApp по сделке №${open.number}: ${said}`)
+      return
+    }
+
+    if (supplier) {
+      if (due(`supplier:${supplier.id}`))
+        await notify(await headIds(), {}, `Поставщик ${who} пишет в WhatsApp: ${said}`)
       return
     }
 

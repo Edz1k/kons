@@ -108,7 +108,7 @@ export default {
             this.select(1).from('directus_access as a').join('directus_policies as p', 'p.id', 'a.policy').where('p.admin_access', true).where(w => w.whereColumn('a.user', 'u.id').orWhereColumn('a.role', 'u.role'))
           }))
         .modify(q => ids && q.whereIn('u.id', ids))
-        .select('u.id', 'u.first_name', 'u.last_name', 'u.email')
+        .select('u.id', 'u.first_name', 'u.last_name', 'u.email', 'u.role')
     }
 
     const userRow = u => ({ id: String(u.id), name: personName(u).slice(0, 150) })
@@ -301,9 +301,10 @@ export default {
 
     // ── входящие WhatsApp ──────────────────────────────────────────────────
     const staffIds = async () => (await staff()).map(u => u.id)
+    const headIds = async () => (await staff()).filter(u => u.role !== ROLE_MANAGER).map(u => u.id)
     // через ItemsService: срабатывают правила CRM и живые обновления (заявка сразу появляется во «Входящих»)
     const create = async (collection, data) => new services.ItemsService(collection, { schema: await getSchema(), knex: database }).createOne(data)
-    const receive = createIncoming({ database, logger, staffIds, create })
+    const receive = createIncoming({ database, logger, staffIds, headIds, create })
 
     // ── бот WhatsApp ───────────────────────────────────────────────────────
     const bot = createBot({ database, logger, wazzup, staffIds, create })

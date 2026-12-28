@@ -1,4 +1,4 @@
-import type { Client, Deal, Lead, MailThread, Notification, Staff, Task } from '~/types/crm'
+import type { Client, Deal, Lead, MailThread, Notification, Staff, Supplier, Task } from '~/types/crm'
 import { defineStore } from 'pinia'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
@@ -26,6 +26,8 @@ export const useCrmStore = defineStore('crm', () => {
   /** почта zakaz@: переписки (письма грузятся при открытии переписки) */
   const mailThreads = ref<MailThread[]>([])
   const staff = ref<Staff[]>([])
+  /** журнал поставщиков — только у руководителя */
+  const suppliers = ref<Supplier[]>([])
   /** роли с правами администратора Directus — это руководители CRM */
   const adminRoles = ref(new Set<string>())
   const loaded = ref(false)
@@ -100,6 +102,13 @@ export const useCrmStore = defineStore('crm', () => {
     })
   }
 
+  /** Менеджеру сервер журнал не отдаёт — и не спрашиваем. */
+  async function loadSuppliers() {
+    if (!session.isHead)
+      return
+    suppliers.value = await api<Supplier[]>('/items/crm_suppliers', { query: { fields: '*', sort: 'name', limit: -1 } })
+  }
+
   async function loadStaff() {
     const [users, policies] = await Promise.all([
       api<Staff[]>('/users', { query: { fields: STAFF_FIELDS, sort: 'first_name', limit: -1 } }),
@@ -114,7 +123,7 @@ export const useCrmStore = defineStore('crm', () => {
 
   async function loadAll() {
     try {
-      await Promise.all([loadStaff(), loadClients(), loadDeals(), loadLeads(), loadNotifications(), loadMailThreads().catch(() => {}), loadTasks().catch(() => {})])
+      await Promise.all([loadStaff(), loadClients(), loadDeals(), loadLeads(), loadNotifications(), loadMailThreads().catch(() => {}), loadTasks().catch(() => {}), loadSuppliers().catch(() => {})])
       loaded.value = true
     }
     catch (error) {
@@ -165,6 +174,7 @@ export const useCrmStore = defineStore('crm', () => {
     notifications.value = []
     mailThreads.value = []
     staff.value = []
+    suppliers.value = []
     tasks.value = []
     loaded.value = false
   }
@@ -198,6 +208,8 @@ export const useCrmStore = defineStore('crm', () => {
     loadLeads,
     loadNotifications,
     loadMailThreads,
+    suppliers,
+    loadSuppliers,
     loadStaff,
     loadAll,
     refreshDeal,
