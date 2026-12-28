@@ -20,7 +20,7 @@ const sum = computed(() => list.value.reduce((a, d) => a + balance(d), 0))
     <small class="text-sm text-background/60">{{ list.length }} {{ plural(list.length, 'заказ', 'заказа', 'заказов') }} в отгрузке и закрытых</small>
   </div>
 
-  <ul class="grid gap-2 md:grid-cols-2">
+  <ul class="grid grid-cols-1 gap-2 md:grid-cols-2">
     <li v-for="d in list" :key="d.id" class="flex items-center gap-3 rounded-2xl border bg-background p-3">
       <RouterLink :to="{ path: route.path, query: { deal: d.id } }" class="min-w-0 flex-1">
         <div class="flex items-center gap-2 text-xs text-muted-foreground">

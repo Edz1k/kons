@@ -88,12 +88,12 @@ async function onDrop(stage: Stage) {
 
 <template>
   <div class="mb-4 flex flex-wrap items-center gap-2">
-    <div class="relative min-w-0 flex-1 sm:max-w-xs">
+    <div class="relative w-full min-w-0 sm:w-auto sm:max-w-xs sm:flex-1">
       <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input v-model="q" type="search" class="h-10 rounded-full bg-background pl-9" placeholder="Номер, название, клиент" />
     </div>
     <Select v-if="session.isHead" v-model="manager">
-      <SelectTrigger class="h-10 w-44 rounded-full bg-background">
+      <SelectTrigger class="h-10 min-w-0 flex-1 rounded-full bg-background sm:w-44 sm:flex-none">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -109,7 +109,7 @@ async function onDrop(stage: Stage) {
       </SelectContent>
     </Select>
     <button
-      type="button" :class="cn('h-10 rounded-full border px-4 text-sm font-semibold', showLost ? 'border-transparent bg-foreground text-background' : 'bg-background text-muted-foreground')"
+      type="button" :class="cn('h-10 rounded-full border px-3 text-sm font-semibold sm:px-4', showLost ? 'border-transparent bg-foreground text-background' : 'bg-background text-muted-foreground')"
       @click="showLost = !showLost"
     >
       Отказы
@@ -154,7 +154,7 @@ async function onDrop(stage: Stage) {
     </section>
   </div>
 
-  <!-- телефон: вкладки стадий + список -->
+  <!-- телефон: вкладки стадий + список; grid-cols-1 обязателен — без него длинная строка в карточке растягивает всю страницу -->
   <template v-else>
     <div class="scrollbar-none -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
       <button
@@ -169,7 +169,7 @@ async function onDrop(stage: Stage) {
     <p v-if="mobileColumn.sum" class="mb-2 text-xs font-semibold text-muted-foreground">
       На сумму {{ shortMoney(mobileColumn.sum) }} ₸
     </p>
-    <div class="grid gap-2 sm:grid-cols-2">
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <DealCard v-for="d in mobileColumn.deals" :key="d.id" :deal="d" :show-manager="session.isHead" />
     </div>
     <p v-if="!mobileColumn.deals.length" class="py-16 text-center text-sm text-muted-foreground">

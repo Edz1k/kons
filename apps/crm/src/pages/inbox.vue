@@ -98,11 +98,11 @@ function toDeal(l: Lead | null) {
 </script>
 
 <template>
-  <div class="mb-4 flex items-center justify-between gap-2">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
     <div class="inline-flex rounded-full bg-muted p-1">
       <button
         v-for="t in [{ id: 'new', name: `Новые · ${crm.openLeads.length}` }, { id: 'done', name: 'Разобранные' }] as const" :key="t.id" type="button"
-        :class="cn('h-8 rounded-full px-4 text-sm font-semibold transition', tab === t.id ? 'bg-background shadow-sm' : 'text-muted-foreground')"
+        :class="cn('h-8 rounded-full px-3 text-sm font-semibold whitespace-nowrap sm:px-4 transition', tab === t.id ? 'bg-background shadow-sm' : 'text-muted-foreground')"
         @click="tab = t.id"
       >
         {{ t.name }}
@@ -113,8 +113,8 @@ function toDeal(l: Lead | null) {
     </Button>
   </div>
 
-  <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-    <li v-for="l in list" :key="l.id" class="flex flex-col rounded-2xl border bg-background p-4">
+  <ul class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <li v-for="l in list" :key="l.id" class="flex min-w-0 flex-col rounded-2xl border bg-background p-4 wrap-anywhere">
       <div class="flex items-center gap-2 text-xs text-muted-foreground">
         <Badge variant="secondary">
           {{ SOURCES[l.source] }}

@@ -24,13 +24,13 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <div :class="cn('grid gap-6 lg:gap-4', groups.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2')">
+  <div :class="cn('grid grid-cols-1 gap-6 lg:gap-4', groups.length === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-2')">
     <section v-for="g in groups" :key="g.id" class="min-w-0">
       <h2 class="mb-2 flex items-center gap-2 text-sm font-bold">
         {{ g.name }}
         <span class="rounded-full bg-muted px-2 text-xs text-muted-foreground">{{ g.deals.length }}</span>
       </h2>
-      <div class="grid gap-2">
+      <div class="grid grid-cols-1 gap-2">
         <RouterLink
           v-for="d in g.deals" :key="d.id" :to="{ path: route.path, query: { deal: d.id } }"
           :class="cn('block min-w-0 rounded-2xl border bg-background p-4 transition active:scale-[0.99]', g.id === 'work' && 'border-primary/40', g.id === 'done' && 'opacity-70')"

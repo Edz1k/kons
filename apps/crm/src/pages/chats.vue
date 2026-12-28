@@ -124,7 +124,7 @@ async function sync() {
       <p v-if="botError" class="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
         {{ botError }}
       </p>
-      <div v-else-if="botSettings" class="grid items-start gap-4 pb-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div v-else-if="botSettings" class="grid grid-cols-1 items-start gap-4 pb-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <BotReplies :replies="botReplies" @changed="loadBot" />
         <div v-if="session.isHead" class="min-w-0 space-y-4">
           <BotSettingsCard :settings="botSettings" @saved="s => (botSettings = s)" />
