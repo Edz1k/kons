@@ -62,10 +62,10 @@ function showForecast() {
     { name: 'Ещё до цеха', deals: byBalance(s.earlyDeals.value), note: d => `${notes.stage(d)} · осталось ${money(balance(d))}` },
   ], `остаток по активным сделкам; до цеха доходит ${Math.round(s.winRate.value * 100)}% сделок`)
 }
-const showStage = (stage: Stage, name: string) => open(name, [{ name, deals: newest(crm.clientDeals.filter(d => d.stage === stage)), note: sum }], 'сейчас на этой стадии')
+const showStage = (stage: Stage, name: string) => open(name, [{ name, deals: newest(crm.deals.filter(d => d.stage === stage)), note: sum }], 'сейчас на этой стадии')
 function showManager(m: (typeof s.managers.value)[number]) {
   open(m.name, [
-    { name: 'В работе', deals: newest(crm.clientDeals.filter(d => d.manager === m.id && !['done', 'lost'].includes(d.stage))), note: notes.stage },
+    { name: 'В работе', deals: newest(crm.deals.filter(d => d.manager === m.id && !['done', 'lost'].includes(d.stage))), note: notes.stage },
     { name: 'Новые', deals: newest(s.created.value.filter(d => d.manager === m.id)), note: notes.stage },
     { name: 'Платежи', payments: s.payments.value.filter(p => p.manager === m.id).sort((a, b) => b.paid_on.localeCompare(a.paid_on)) },
   ])
