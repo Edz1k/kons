@@ -14,22 +14,7 @@ const session = useSessionStore()
 const wide = useMediaQuery('(min-width: 1024px)')
 
 const q = ref('')
-/** в фильтре — сотрудники CRM и все, у кого есть сделки (менеджер не видит, кто руководитель, а его сделки видит) */
-const managerOptions = computed(() => [...new Set([...crm.managers.map(u => u.id), ...crm.deals.map(d => d.manager).filter((m): m is string => Boolean(m))])])
-/** выбор в фильтре помним в браузере, у каждого сотрудника свой: ушли в «Долги» и вернулись — фильтр тот же */
-const savedManager = useLocalStorage(`crm-deals-manager-${session.me?.id ?? ''}`, 'all')
-const manager = computed({
-  get: () => {
-    const id = savedManager.value
-    // фильтр есть только у руководителя; выбранного сотрудника могли убрать — тогда показываем всех, а не пустую доску
-    if (!session.isHead || (crm.loaded && id !== 'none' && !managerOptions.value.includes(id)))
-      return 'all'
-    return id
-  },
-  set: (id) => {
-    savedManager.value = id
-  },
-})
+const { manager, options: managerOptions, matches } = useManagerFilter()
 const showLost = ref(false)
 /** сделка, которую сейчас тянут по доске */
 const dragged = ref<Deal | null>(null)
@@ -39,7 +24,7 @@ const newDealOpen = ref(false)
 const filtered = computed(() => {
   const term = q.value.trim().toLowerCase()
   return crm.deals.filter(d =>
-    (manager.value === 'all' || (manager.value === 'none' ? !d.manager : d.manager === manager.value))
+    matches(d)
     // чужие сделки поиском не находятся: менеджер видит у них только сумму и чей клиент
     && (!term || (crm.canOpen(d) && (String(d.number).includes(term) || d.title.toLowerCase().includes(term) || crm.clientName(d.client).toLowerCase().includes(term)))),
   )
@@ -105,22 +90,7 @@ async function onDrop(stage: Stage) {
       <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input v-model="q" type="search" class="h-10 rounded-full bg-background pl-9" placeholder="Номер, название, клиент" />
     </div>
-    <Select v-if="session.isHead" v-model="manager">
-      <SelectTrigger class="h-10 min-w-0 flex-1 rounded-full bg-background sm:w-44 sm:flex-none">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="all">
-          Все менеджеры
-        </SelectItem>
-        <SelectItem value="none">
-          Без менеджера
-        </SelectItem>
-        <SelectItem v-for="id in managerOptions" :key="id" :value="id">
-          {{ crm.staffName(id) }}
-        </SelectItem>
-      </SelectContent>
-    </Select>
+    <ManagerFilter v-model="manager" :options="managerOptions" />
     <button
       type="button" :class="cn('h-10 rounded-full border px-3 text-sm font-semibold sm:px-4', showLost ? 'border-transparent bg-foreground text-background' : 'bg-background text-muted-foreground')"
       @click="showLost = !showLost"

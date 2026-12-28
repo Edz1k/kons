@@ -218,6 +218,7 @@ declare global {
   const useMagicKeys: typeof import('@vueuse/core')['useMagicKeys']
   const useMail: typeof import('./composables/useMail')['useMail']
   const useMailFiles: typeof import('./composables/useMailFiles')['useMailFiles']
+  const useManagerFilter: typeof import('./composables/useManagerFilter')['useManagerFilter']
   const useManualRefHistory: typeof import('@vueuse/core')['useManualRefHistory']
   const useMediaControls: typeof import('@vueuse/core')['useMediaControls']
   const useMediaQuery: typeof import('@vueuse/core')['useMediaQuery']
@@ -346,7 +347,7 @@ declare global {
   export type { PeriodId, Range } from './composables/useStats'
   import('./composables/useStats')
   // @ts-ignore
-  export type { WazzupChannel, WazzupStatus } from './composables/useWazzup'
+  export type { WazzupChannel, WazzupDelivery, WazzupStatus } from './composables/useWazzup'
   import('./composables/useWazzup')
   // @ts-ignore
   export type { NoCrmAccess } from './stores/session'
@@ -570,6 +571,7 @@ declare module 'vue' {
     readonly useMagicKeys: UnwrapRef<typeof import('@vueuse/core')['useMagicKeys']>
     readonly useMail: UnwrapRef<typeof import('./composables/useMail')['useMail']>
     readonly useMailFiles: UnwrapRef<typeof import('./composables/useMailFiles')['useMailFiles']>
+    readonly useManagerFilter: UnwrapRef<typeof import('./composables/useManagerFilter')['useManagerFilter']>
     readonly useManualRefHistory: UnwrapRef<typeof import('@vueuse/core')['useManualRefHistory']>
     readonly useMediaControls: UnwrapRef<typeof import('@vueuse/core')['useMediaControls']>
     readonly useMediaQuery: UnwrapRef<typeof import('@vueuse/core')['useMediaQuery']>

@@ -7,11 +7,15 @@ const route = useRoute()
 const crm = useCrmStore()
 const session = useSessionStore()
 
-const list = computed(() => [...crm.debtors].sort((a, b) => balance(b) - balance(a)))
+const { manager, options: managerOptions, matches } = useManagerFilter()
+const list = computed(() => crm.debtors.filter(matches).sort((a, b) => balance(b) - balance(a)))
 const sum = computed(() => list.value.reduce((a, d) => a + balance(d), 0))
 </script>
 
 <template>
+  <div v-if="session.isHead" class="mb-4 flex">
+    <ManagerFilter v-model="manager" :options="managerOptions" />
+  </div>
   <div class="mb-4 rounded-3xl bg-foreground p-5 text-background">
     <small class="text-sm text-background/60">Клиенты должны</small>
     <p class="text-3xl font-black tabular-nums">

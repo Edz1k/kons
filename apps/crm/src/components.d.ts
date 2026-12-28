@@ -40,6 +40,7 @@ declare module 'vue' {
     MailReply: typeof import('./components/mail/MailReply.vue')['default']
     MailThreadItem: typeof import('./components/mail/MailThreadItem.vue')['default']
     MailThreadView: typeof import('./components/mail/MailThreadView.vue')['default']
+    ManagerFilter: typeof import('./components/deal/ManagerFilter.vue')['default']
     MonthPlan: typeof import('./components/stats/MonthPlan.vue')['default']
     NewDealDialog: typeof import('./components/deal/NewDealDialog.vue')['default']
     NewsletterDialog: typeof import('./components/client/NewsletterDialog.vue')['default']
