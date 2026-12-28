@@ -10,6 +10,7 @@ const isOpen = ref(false)
 
 const name = ref('')
 const phone = ref('')
+const agreed = ref(false)
 const loading = ref(false)
 const success = ref(false)
 const failed = ref(false)
@@ -34,6 +35,7 @@ function openModal(payload?: {
 
   name.value = ''
   phone.value = ''
+  agreed.value = false
   success.value = false
   failed.value = false
   loading.value = false
@@ -74,6 +76,9 @@ async function submitForm() {
   if (phone.value.replace(/\D/g, '').length < 11)
     return
 
+  if (!agreed.value)
+    return
+
   loading.value = true
   failed.value = false
 
@@ -92,6 +97,7 @@ async function submitForm() {
     trackGoal('lead_product', { sku: sku.value || undefined })
     name.value = ''
     phone.value = ''
+    agreed.value = false
     quantity.value = 1
   }
   catch (error) {
@@ -243,6 +249,26 @@ defineExpose({
                   class="w-full border border-black/15 rounded-2xl px-4 py-3 text-black outline-hidden focus:border-black"
                 >
               </div>
+
+              <!-- required: без галочки браузер сам подскажет, что её нужно поставить -->
+              <label class="flex items-start gap-3">
+                <input
+                  v-model="agreed"
+                  type="checkbox"
+                  required
+                  class="mt-0.5 h-5 w-5 shrink-0 accent-black"
+                >
+                <span class="text-sm text-black/70 leading-6">
+                  Я даю согласие на
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    class="text-black underline underline-offset-4"
+                  >
+                    обработку персональных данных
+                  </a>
+                </span>
+              </label>
 
               <button
                 type="submit"
