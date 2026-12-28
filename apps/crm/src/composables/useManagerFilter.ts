@@ -3,7 +3,8 @@ import type { Deal } from '~/types/crm'
 /**
  * Фильтр по менеджеру у руководителя — один на «Сделки», «Производство» и «Долги»: выбрали себя в одном разделе,
  * в остальных тоже только ваши. Выбор помним в браузере, у каждого сотрудника свой.
- * Менеджеру и цеху фильтр не нужен: их разделы и так показывают только своё.
+ * У менеджера вместо фильтра кнопка «Только мои» в «Сделках» (onlyMine): прячет плашки чужих сделок.
+ * В «Производстве» и «Долгах» у него и так только своё.
  */
 export function useManagerFilter() {
   const crm = useCrmStore()
@@ -15,8 +16,11 @@ export function useManagerFilter() {
   const manager = computed({
     get: () => {
       const id = saved.value
+      // не руководитель выбирает только между «все» и «мои»
+      if (!session.isHead)
+        return id === session.me?.id ? id : 'all'
       // выбранного сотрудника могли убрать — тогда показываем всех, а не пустой список
-      if (!session.isHead || (crm.loaded && id !== 'none' && !options.value.includes(id)))
+      if (crm.loaded && id !== 'none' && !options.value.includes(id))
         return 'all'
       return id
     },
@@ -24,7 +28,13 @@ export function useManagerFilter() {
       saved.value = id
     },
   })
+  const onlyMine = computed({
+    get: () => Boolean(session.me) && manager.value === session.me?.id,
+    set: (on) => {
+      manager.value = on && session.me ? session.me.id : 'all'
+    },
+  })
   const matches = (d: Deal) => manager.value === 'all' || (manager.value === 'none' ? !d.manager : d.manager === manager.value)
 
-  return { manager, options, matches }
+  return { manager, options, onlyMine, matches }
 }

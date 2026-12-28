@@ -7,14 +7,15 @@ import { shortMoney, STAGES, total } from '~/utils/crm'
 /**
  * Сделки. Компьютер — доска по стадиям; телефон — стадии вкладками и список.
  * Доска общая: все видят все сделки. Чужую сделку менеджер видит плашкой: сумма и чей клиент —
- * не открывает, не двигает и не находит поиском. Фильтр по менеджеру — у руководителя.
+ * не открывает, не двигает и не находит поиском. Фильтр по менеджеру — у руководителя,
+ * у менеджера — кнопка «Только мои», она прячет чужие плашки.
  */
 const crm = useCrmStore()
 const session = useSessionStore()
 const wide = useMediaQuery('(min-width: 1024px)')
 
 const q = ref('')
-const { manager, options: managerOptions, matches } = useManagerFilter()
+const { manager, options: managerOptions, onlyMine, matches } = useManagerFilter()
 const showLost = ref(false)
 /** сделка, которую сейчас тянут по доске */
 const dragged = ref<Deal | null>(null)
@@ -91,6 +92,13 @@ async function onDrop(stage: Stage) {
       <Input v-model="q" type="search" class="h-10 rounded-full bg-background pl-9" placeholder="Номер, название, клиент" />
     </div>
     <ManagerFilter v-model="manager" :options="managerOptions" />
+    <button
+      v-if="!session.isHead && !session.isProd" type="button" :aria-pressed="onlyMine"
+      :class="cn('h-10 rounded-full border px-3 text-sm font-semibold whitespace-nowrap sm:px-4', onlyMine ? 'border-transparent bg-foreground text-background' : 'bg-background text-muted-foreground')"
+      @click="onlyMine = !onlyMine"
+    >
+      Только мои
+    </button>
     <button
       type="button" :class="cn('h-10 rounded-full border px-3 text-sm font-semibold sm:px-4', showLost ? 'border-transparent bg-foreground text-background' : 'bg-background text-muted-foreground')"
       @click="showLost = !showLost"
