@@ -137,7 +137,7 @@ defineExpose({
           leave-from="translate-y-0 scale-100 opacity-100"
           leave-to="translate-y-2 scale-95 opacity-0"
         >
-          <DialogPanel class="max-w-md w-full rounded-3xl bg-white p-6 shadow-2xl">
+          <DialogPanel class="max-h-[calc(100dvh-2rem)] max-w-md w-full overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
             <div class="flex items-start justify-between gap-4">
               <div>
                 <DialogTitle class="text-xl text-black font-semibold">
