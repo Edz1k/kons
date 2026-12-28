@@ -12,8 +12,8 @@ usePageSeo({
 <template>
   <LegalPage title="Условия использования">
     <p>
-      Это правила сайта brillex.kz. Сайт принадлежит компании <LegalValue :value="LEGAL.name" label="название ТОО или ИП" />,
-      БИН/ИИН <LegalValue :value="LEGAL.bin" label="БИН или ИИН" />, адрес: <LegalValue :value="LEGAL.address" label="юридический адрес" />.
+      Это правила сайта brillex.kz. Сайт принадлежит <LegalValue :value="LEGAL.name" label="название ТОО или ИП" />,
+      ИИН <LegalValue :value="LEGAL.bin" label="ИИН" />, адрес: <LegalValue :value="LEGAL.address" label="юридический адрес" />.
       Пользуясь сайтом, вы соглашаетесь с этими правилами.
     </p>
 

@@ -19,7 +19,7 @@ usePageSeo({
 
     <h2>1. Кто отвечает за данные</h2>
     <p>
-      <LegalValue :value="LEGAL.name" label="название ТОО или ИП" />, БИН/ИИН <LegalValue :value="LEGAL.bin" label="БИН или ИИН" />,
+      <LegalValue :value="LEGAL.name" label="название ТОО или ИП" />, ИИН <LegalValue :value="LEGAL.bin" label="ИИН" />,
       адрес: <LegalValue :value="LEGAL.address" label="юридический адрес" />. Дальше в тексте — «мы» или Brillex.
     </p>
     <p>
