@@ -156,6 +156,7 @@ export interface Supplier {
   name: string
   contact: string | null
   phone: string | null
+  wechat: string | null
   products: string | null
   place: string | null
   note: string | null
