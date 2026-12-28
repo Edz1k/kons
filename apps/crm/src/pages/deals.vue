@@ -14,9 +14,22 @@ const session = useSessionStore()
 const wide = useMediaQuery('(min-width: 1024px)')
 
 const q = ref('')
-const manager = ref('all')
 /** в фильтре — сотрудники CRM и все, у кого есть сделки (менеджер не видит, кто руководитель, а его сделки видит) */
 const managerOptions = computed(() => [...new Set([...crm.managers.map(u => u.id), ...crm.deals.map(d => d.manager).filter((m): m is string => Boolean(m))])])
+/** выбор в фильтре помним в браузере, у каждого сотрудника свой: ушли в «Долги» и вернулись — фильтр тот же */
+const savedManager = useLocalStorage(`crm-deals-manager-${session.me?.id ?? ''}`, 'all')
+const manager = computed({
+  get: () => {
+    const id = savedManager.value
+    // фильтр есть только у руководителя; выбранного сотрудника могли убрать — тогда показываем всех, а не пустую доску
+    if (!session.isHead || (crm.loaded && id !== 'none' && !managerOptions.value.includes(id)))
+      return 'all'
+    return id
+  },
+  set: (id) => {
+    savedManager.value = id
+  },
+})
 const showLost = ref(false)
 /** сделка, которую сейчас тянут по доске */
 const dragged = ref<Deal | null>(null)
