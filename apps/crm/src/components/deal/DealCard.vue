@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { Deal } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlarmClock, CalendarDays, Factory, Lock, Plus } from '@lucide/vue'
-import { balance, fdate, isLate, MOCKUPS, money, PR_STATES, taskLate, taskWhen, total } from '~/utils/crm'
+import { AlarmClock, CalendarDays, Factory, Lock, Package, Plus } from '@lucide/vue'
+import { balance, fdate, isLate, MOCKUPS, money, PR_STATES, taskLate, taskWhen, total, warehouseState } from '~/utils/crm'
 
 /**
  * Карточка сделки в списках и на доске. Нажатие открывает DealSheet.
  * Чужая сделка (менеджеру) — только сумма и чей это клиент (его менеджер): не открывается, клиента не видно.
+ * В производстве видно, выдал ли склад товар; в отгрузке — только если ещё не выдал.
  * Под клиентом — «Задача»: поставить напоминание, не открывая сделку, и ближайшая невыполненная задача.
  */
 const props = defineProps<{ deal: Deal, showManager?: boolean }>()
@@ -18,6 +19,15 @@ const locked = computed(() => !crm.canOpen(props.deal))
 const session = useSessionStore()
 const task = computed(() => crm.nextTask.get(props.deal.id) ?? null)
 const taskOpen = ref(false)
+const warehouse = computed(() => {
+  const { stage, no_print, warehouse_request } = props.deal
+  if (stage === 'ready')
+    return warehouse_request?.status === 'new' ? warehouseState(props.deal) : null
+  if (stage !== 'prod')
+    return null
+  // заявка складу создаётся сама, только если позиции сделки привязаны к товарам склада
+  return warehouseState(props.deal) ?? (no_print ? null : { name: 'Нет заявки складу', cls: 'bg-muted text-muted-foreground' })
+})
 /** Своя сделка или свой клиент — карточка бежевая, чтобы найти взглядом, а не по имени. */
 const mine = computed(() => {
   const me = session.me?.id
@@ -61,6 +71,9 @@ const mine = computed(() => {
     </div>
     <div class="mt-2 flex flex-wrap items-center gap-1.5">
       <b v-if="deal.items?.length" class="mr-auto text-sm tabular-nums">{{ money(total(deal)) }}</b>
+      <span v-if="warehouse" :class="cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', warehouse.cls)">
+        <Package class="size-3" />{{ warehouse.name }}
+      </span>
       <span v-if="deal.pr_state" :class="cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold', PR_STATES[deal.pr_state].cls)">
         <Factory class="size-3" />{{ PR_STATES[deal.pr_state].name }}
       </span>
