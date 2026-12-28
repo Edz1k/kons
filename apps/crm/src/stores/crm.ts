@@ -38,6 +38,8 @@ export const useCrmStore = defineStore('crm', () => {
   const canOpen = (d: Deal) => session.isHead || session.isProd || Boolean(d.manager && d.manager === session.me?.id)
   /** сделки, с которыми сотрудник работает: цех, долги, счётчики */
   const myDeals = computed(() => deals.value.filter(canOpen))
+  /** для «Сводки»: сделки с клиентами. Поставщик — не продажа, в воронку и процент побед не идёт */
+  const clientDeals = computed(() => deals.value.filter(d => d.source !== 'supplier'))
   const clientById = computed(() => new Map(clients.value.map(c => [c.id, c])))
   const staffById = computed(() => new Map(staff.value.map(u => [u.id, u])))
   const mailThreadById = computed(() => new Map(mailThreads.value.map(t => [t.id, t])))
@@ -173,6 +175,7 @@ export const useCrmStore = defineStore('crm', () => {
     deals,
     canOpen,
     myDeals,
+    clientDeals,
     clients,
     leads,
     notifications,

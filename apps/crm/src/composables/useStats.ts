@@ -102,7 +102,7 @@ export function useStats() {
     return by && crm.staffById.get(by)?.role === ROLE_MANAGER ? by : d.manager
   }
 
-  const allPayments = computed(() => crm.deals.flatMap((d) => {
+  const allPayments = computed(() => crm.clientDeals.flatMap((d) => {
     const share = goodsShare(d)
     return (d.payments ?? []).map(p => ({ ...p, manager: payer(p, d), share }))
   }))
@@ -113,7 +113,7 @@ export function useStats() {
   const cashPrint = computed(() => Math.round(sum(payments.value, p => (p.share === null ? 0 : n(p.amount) * (1 - p.share)))))
   const cashUnknown = computed(() => cash.value - cashGoods.value - cashPrint.value)
 
-  const createdIn = (r: Range) => crm.deals.filter(d => within(d.date_created, r))
+  const createdIn = (r: Range) => crm.clientDeals.filter(d => within(d.date_created, r))
   const created = computed(() => createdIn(range.value))
   const won = computed(() => created.value.filter(d => WON.includes(d.stage)))
   const lost = computed(() => created.value.filter(d => d.stage === 'lost'))
@@ -168,10 +168,10 @@ export function useStats() {
   // ── прогноз ───────────────────────────────────────────────────────────
   // цех и отгрузка — заказ запущен, остаток почти наверняка придёт;
   // до цеха — сделка ещё может сорваться: умножаем на долю сделок, которые доходят до цеха (за всё время)
-  const activeDeals = computed(() => crm.deals.filter(d => ACTIVE_STAGES.includes(d.stage) && balance(d) > 0))
+  const activeDeals = computed(() => crm.clientDeals.filter(d => ACTIVE_STAGES.includes(d.stage) && balance(d) > 0))
   const lateDeals = computed(() => activeDeals.value.filter(d => LATE.includes(d.stage)))
   const earlyDeals = computed(() => activeDeals.value.filter(d => !LATE.includes(d.stage)))
-  const winRate = computed(() => (conv(crm.deals) ?? 0) / 100)
+  const winRate = computed(() => (conv(crm.clientDeals) ?? 0) / 100)
   const forecast = computed(() => {
     const sure = sum(lateDeals.value, balance)
     const early = sum(earlyDeals.value, balance)
@@ -181,7 +181,7 @@ export function useStats() {
 
   // ── воронка ───────────────────────────────────────────────────────────
   const funnel = computed(() => STAGES.map((s) => {
-    const deals = crm.deals.filter(d => d.stage === s.id)
+    const deals = crm.clientDeals.filter(d => d.stage === s.id)
     return { ...s, count: deals.length, sum: sum(deals, total) }
   }))
   const funnelMax = computed(() => Math.max(1, ...funnel.value.map(f => f.count)))
@@ -191,7 +191,7 @@ export function useStats() {
   const managers = computed(() => [...crm.managers.map(u => u.id), null].map(id => ({
     id,
     name: id ? crm.staffName(id) : 'Без менеджера',
-    active: crm.deals.filter(d => d.manager === id && ACTIVE_STAGES.includes(d.stage)).length,
+    active: crm.clientDeals.filter(d => d.manager === id && ACTIVE_STAGES.includes(d.stage)).length,
     created: created.value.filter(d => d.manager === id).length,
     won: won.value.filter(d => d.manager === id).length,
     cash: sum(payments.value.filter(p => p.manager === id), p => n(p.amount)),
@@ -223,7 +223,7 @@ export function useStats() {
 
   // ── сроки и цех ───────────────────────────────────────────────────────
   /** заказы, которые цех закончил за период */
-  const produced = computed(() => crm.deals.filter(d => d.pr_finished_at && inRange(d.pr_finished_at)))
+  const produced = computed(() => crm.clientDeals.filter(d => d.pr_finished_at && inRange(d.pr_finished_at)))
   const production = computed(() => {
     const rows = produced.value
     const withDeadline = rows.filter(d => d.deadline)
@@ -236,7 +236,7 @@ export function useStats() {
       onTime: withDeadline.length ? Math.round((withDeadline.length - late.length) / withDeadline.length * 100) : null,
       avgDays: durations.length ? sum(durations, x => x) / durations.length : null,
       /** сейчас в цеху и уже после срока */
-      overdueNow: crm.deals.filter(d => d.stage === 'prod' && d.deadline && d.deadline < dayOf(new Date())),
+      overdueNow: crm.clientDeals.filter(d => d.stage === 'prod' && d.deadline && d.deadline < dayOf(new Date())),
     }
   })
 
@@ -254,7 +254,7 @@ export function useStats() {
   })
 
   // ── заявки → сделки → деньги ──────────────────────────────────────────
-  const leadsIn = computed(() => crm.leads.filter(l => inRange(l.date_created)))
+  const leadsIn = computed(() => crm.leads.filter(l => inRange(l.date_created) && !(l.deal && crm.dealById.get(l.deal)?.source === 'supplier')))
   const channelOf = (l: Lead) => visitSource(l)?.channel ?? SOURCES[l.source]
   const channels = computed(() => [...group(leadsIn.value, channelOf)].map(([name, leads]) => {
     const deals = leads.map(l => (l.deal ? crm.dealById.get(l.deal) : undefined)).filter((d): d is Deal => Boolean(d))
@@ -282,9 +282,9 @@ export function useStats() {
   // ── дисциплина менеджеров ─────────────────────────────────────────────
   const discipline = computed(() => {
     const now = new Date()
-    const stale = crm.deals.filter(d => ACTIVE_STAGES.includes(d.stage) && days(d.date_updated ?? d.date_created, now) >= STALE_DAYS)
+    const stale = crm.clientDeals.filter(d => ACTIVE_STAGES.includes(d.stage) && days(d.date_updated ?? d.date_created, now) >= STALE_DAYS)
     const overdueTasks = crm.tasks.filter(t => !t.done_at && new Date(t.due_at) < now)
-    const lateDeals = crm.deals.filter(d => ACTIVE_STAGES.includes(d.stage) && d.deadline && d.deadline < dayOf(now))
+    const lateDeals = crm.clientDeals.filter(d => ACTIVE_STAGES.includes(d.stage) && d.deadline && d.deadline < dayOf(now))
     const ids = [...new Set([...crm.managers.map(u => u.id), ...stale.map(d => d.manager), ...lateDeals.map(d => d.manager)])]
     return ids.map((id) => {
       const taskDeals = [...new Set(overdueTasks.filter(t => t.assignee === id).map(t => crm.dealById.get(t.deal)).filter((d): d is Deal => Boolean(d)))]
@@ -303,10 +303,10 @@ export function useStats() {
   const sleeping = computed(() => {
     const now = new Date()
     const month = now.getMonth()
-    return [...group(crm.deals.filter(d => d.client && WON.includes(d.stage)), d => String(d.client))]
+    return [...group(crm.clientDeals.filter(d => d.client && WON.includes(d.stage)), d => String(d.client))]
       .map(([id, deals]) => {
         const last = deals.reduce((a, d) => (d.date_created > a.date_created ? d : a))
-        const active = crm.deals.some(d => d.client === Number(id) && ACTIVE_STAGES.includes(d.stage))
+        const active = crm.clientDeals.some(d => d.client === Number(id) && ACTIVE_STAGES.includes(d.stage))
         return {
           client: Number(id),
           name: crm.clientName(Number(id)),
@@ -325,7 +325,7 @@ export function useStats() {
 
   // ── маржа ─────────────────────────────────────────────────────────────
   /** поле «себестоимость» есть в базе (поставлено расширение crm-stats) */
-  const hasCostField = computed(() => crm.deals.some(d => (d.items ?? []).some(i => 'cost' in i)))
+  const hasCostField = computed(() => crm.clientDeals.some(d => (d.items ?? []).some(i => 'cost' in i)))
   /** прибыль за отрезок по сделкам, где себестоимость есть у всех позиций; null — таких сделок нет */
   function profitIn(r: Range) {
     const rows = createdIn(r).filter(d => WON.includes(d.stage) && total(d) > 0 && dealCost(d) !== null)
