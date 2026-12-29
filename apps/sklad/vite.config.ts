@@ -78,8 +78,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'Brillex Stock',
-        short_name: 'Brillex Stock',
+        name: 'Brillex Sklad',
+        short_name: 'Brillex Sklad',
         description: 'Приход, списание, выдача по заявкам и остатки склада Brillex',
         lang: 'ru',
         start_url: '/',
