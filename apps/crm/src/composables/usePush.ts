@@ -24,8 +24,15 @@ function send(sub: PushSubscription) {
   return api('/crm-push/device', { method: 'POST', body: { endpoint, keys } })
 }
 
+/** Число на иконке CRM на экране телефона. Ноль убирает его. */
+export function setIconBadge(count: number) {
+  const done = count ? navigator.setAppBadge?.(count) : navigator.clearAppBadge?.()
+  done?.catch(() => {})
+}
+
 /** Выход из CRM: этот телефон больше не получает чужих уведомлений. Сбой выходу не мешает. */
 export async function forgetPushDevice() {
+  setIconBadge(0)
   try {
     const sub = await subscription()
     if (!sub)

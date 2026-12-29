@@ -6,14 +6,17 @@ globalThis.addEventListener('push', (event) => {
   }
   catch {}
   // окошко показываем всегда: iPhone отключает уведомления, если пришедшее не показать
-  event.waitUntil(globalThis.registration.showNotification(data.title || 'CRM Brillex', {
+  const shown = globalThis.registration.showNotification(data.title || 'CRM Brillex', {
     body: data.body || 'Новое уведомление',
     tag: data.tag,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     lang: 'ru',
     data: { url: data.url || '/' },
-  }))
+  })
+  // число на иконке; где его не умеют показывать, окошко всё равно приходит
+  const badge = Number.isInteger(data.badge) && navigator.setAppBadge ? navigator.setAppBadge(data.badge).catch(() => {}) : null
+  event.waitUntil(Promise.all([shown, badge]))
 })
 
 globalThis.addEventListener('notificationclick', (event) => {

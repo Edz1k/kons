@@ -73,6 +73,12 @@ watch(bellOpen, (open) => {
     crm.markRead(crm.unread.map(n => n.id))
 })
 
+// прочитали в CRM — число на иконке телефона уменьшается; до загрузки списка его не трогаем
+watch(() => [crm.notifications, crm.unread.length], () => setIconBadge(crm.unread.length))
+// у цеха колокольчик пустой: обнулять число больше некому
+if (session.isProd)
+  setIconBadge(0)
+
 crm.loadAll()
 realtime.start()
 onBeforeUnmount(realtime.stop)

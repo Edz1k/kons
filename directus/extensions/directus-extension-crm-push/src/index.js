@@ -59,6 +59,12 @@ export default {
       .where({ 'd.user_id': user, 'u.status': 'active' })
       .select('d.endpoint', 'd.p256dh', 'd.auth')
 
+    /** Число на иконке — то же, что у колокольчика: непрочитанные среди последних 100 (stores/crm.ts). */
+    async function unreadOf(user) {
+      const last = database('crm_notifications').where({ recipient: user }).orderBy('date_created', 'desc').limit(100).select('read_at').as('last')
+      return Number((await database.from(last).whereNull('read_at').count('* as n').first()).n)
+    }
+
     async function sendTo(user, payload) {
       let sent = 0
       await Promise.all((await devicesOf(user)).map(async (d) => {
@@ -103,7 +109,7 @@ export default {
             continue
           const prefs = await prefsOf(n.recipient)
           if (prefs.kinds.includes(n.kind === 'call' ? 'lead' : n.kind) && !isQuiet(prefs))
-            await sendTo(n.recipient, message(n))
+            await sendTo(n.recipient, { ...message(n), badge: await unreadOf(n.recipient) })
         }
       }
       catch (error) {
@@ -157,7 +163,7 @@ export default {
     }))
 
     router.post('/test', route(async (user) => {
-      const sent = await sendTo(user, { title: 'CRM Brillex', body: 'Уведомления включены', url: '/', tag: 'crm-test' })
+      const sent = await sendTo(user, { title: 'CRM Brillex', body: 'Уведомления включены', url: '/', tag: 'crm-test', badge: await unreadOf(user) })
       if (!sent)
         throw refuse('Телефон не подключён. Выключите и включите уведомления')
     }))
