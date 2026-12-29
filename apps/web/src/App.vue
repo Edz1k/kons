@@ -7,6 +7,8 @@ const route = useRoute()
 useHead({
   htmlAttrs: { lang: 'ru' },
   meta: [
+    // подпись под иконкой, если сайт добавили на экран «Домой»
+    { name: 'apple-mobile-web-app-title', content: 'Brillex Site' },
     { key: 'og:site_name', property: 'og:site_name', content: SITE_NAME },
     { key: 'og:locale', property: 'og:locale', content: 'ru_RU' },
     { key: 'og:url', property: 'og:url', content: () => `${SITE_URL}${route.path}` },

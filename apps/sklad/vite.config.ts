@@ -78,8 +78,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'Склад Brillex',
-        short_name: 'Склад',
+        name: 'Brillex Stock',
+        short_name: 'Brillex Stock',
         description: 'Приход, списание, выдача по заявкам и остатки склада Brillex',
         lang: 'ru',
         start_url: '/',
@@ -91,6 +91,7 @@ export default defineConfig({
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: {

@@ -78,8 +78,8 @@ export default defineConfig({
       injectRegister: false,
       manifest: {
         id: '/',
-        name: 'CRM Brillex',
-        short_name: 'CRM',
+        name: 'Brillex CRM',
+        short_name: 'Brillex CRM',
         description: 'Заявки, сделки, производство и оплаты Brillex',
         lang: 'ru',
         start_url: '/',
