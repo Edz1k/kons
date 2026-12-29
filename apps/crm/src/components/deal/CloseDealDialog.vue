@@ -68,7 +68,7 @@ function onOpenChange(open: boolean) {
         <div class="grid grid-cols-2 gap-2">
           <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Сумма, ₸</span>
-            <Input v-model="form.amount" inputmode="decimal" class="h-11 tabular-nums" placeholder="Сколько оплатил" required />
+            <Input v-model="form.amount" inputmode="decimal" class="h-11 tabular-nums" placeholder="Сколько" required />
           </label>
           <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Дата</span>
