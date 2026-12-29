@@ -19,6 +19,21 @@
     user-select: none;
     touch-action: manipulation;
   }
+  /* iPhone рисует дату и время своей ширины, не глядя на width: поля вылезали из окна и друг на друга */
+  input:is([type='date'], [type='time'], [type='month']) {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left;
+  }
+  input::-webkit-date-and-time-value {
+    margin: 0;
+    min-height: 1.25rem;
+    text-align: left;
+  }
 }
 
 /* повторяющиеся элементы интерфейса CRM */

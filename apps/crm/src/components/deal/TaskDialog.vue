@@ -82,11 +82,11 @@ async function save() {
       <form class="space-y-3" @submit.prevent="save">
         <Textarea v-model="form.text" maxlength="500" rows="3" placeholder="Что сделать: «позвонить, уточнить макет»" autofocus />
         <div class="grid grid-cols-2 gap-2">
-          <label class="space-y-1">
+          <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Дата</span>
             <Input v-model="form.date" type="date" class="h-11" required />
           </label>
-          <label class="space-y-1">
+          <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Время</span>
             <Input v-model="form.time" type="time" class="h-11" required />
           </label>

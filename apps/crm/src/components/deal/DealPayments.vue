@@ -57,11 +57,11 @@ const author = (p: Payment) => (typeof p.user_created === 'string' ? crm.staffNa
 
     <form v-if="adding" class="space-y-2 rounded-2xl border bg-background p-3" @submit.prevent="save">
       <div class="grid grid-cols-2 gap-2">
-        <label class="space-y-1">
+        <label class="min-w-0 space-y-1">
           <span class="text-[11px] font-semibold text-muted-foreground uppercase">Сумма, ₸</span>
           <Input v-model="form.amount" inputmode="decimal" class="h-10 tabular-nums" required />
         </label>
-        <label class="space-y-1">
+        <label class="min-w-0 space-y-1">
           <span class="text-[11px] font-semibold text-muted-foreground uppercase">Дата</span>
           <Input v-model="form.paid_on" type="date" class="h-10" required />
         </label>
