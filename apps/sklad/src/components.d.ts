@@ -31,6 +31,7 @@ declare module 'vue' {
     SelectTrigger: typeof import('@brillex/shared/components/ui/select/SelectTrigger.vue')['default']
     SelectValue: typeof import('@brillex/shared/components/ui/select/SelectValue.vue')['default']
     Sheet: typeof import('@brillex/shared/components/ui/sheet/Sheet.vue')['default']
+    SheetClose: typeof import('@brillex/shared/components/ui/sheet/SheetClose.vue')['default']
     SheetContent: typeof import('@brillex/shared/components/ui/sheet/SheetContent.vue')['default']
     SheetDescription: typeof import('@brillex/shared/components/ui/sheet/SheetDescription.vue')['default']
     SheetHeader: typeof import('@brillex/shared/components/ui/sheet/SheetHeader.vue')['default']

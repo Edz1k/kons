@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Drill } from '~/utils/drill'
 import { cn } from '@brillex/shared/lib/utils'
+import { ChevronLeft } from '@lucide/vue'
 import { fdate, money, n } from '~/utils/crm'
 
 /**
@@ -28,6 +29,12 @@ const dealOf = (id: number) => crm.dealById.get(id) ?? null
   <Sheet v-model:open="open">
     <SheetContent side="right" class="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
       <SheetHeader class="sticky top-0 z-10 border-b bg-background p-4">
+        <!-- крестик окна остаётся под липкой шапкой, а на телефоне окно во весь экран — выход держим в шапке -->
+        <SheetClose as-child>
+          <Button type="button" variant="ghost" class="-mt-2 -ml-3 h-11 w-fit gap-1 px-3">
+            <ChevronLeft class="size-5" /> Назад
+          </Button>
+        </SheetClose>
         <SheetTitle>{{ drill?.title }}</SheetTitle>
         <SheetDescription :class="!drill?.description && 'sr-only'">
           {{ drill?.description || 'Что за этой цифрой' }}

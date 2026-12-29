@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Movement, OpType, Variant } from '~/types/warehouse'
-import { ExternalLink, Printer } from '@lucide/vue'
+import { ExternalLink, Printer, X } from '@lucide/vue'
 import { useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { api, DIRECTUS_ADMIN_URL } from '~/api/directus'
@@ -151,7 +151,13 @@ async function saveMin() {
       :side="desktop ? 'right' : 'bottom'"
       class="gap-0 overflow-y-auto bg-muted p-0 sm:max-w-md max-sm:max-h-[92dvh] max-sm:rounded-t-3xl"
     >
-      <SheetHeader class="sticky top-0 z-10 border-b bg-background p-4 pr-12">
+      <SheetHeader class="sticky top-0 z-10 border-b bg-background p-4 pr-14">
+        <!-- крестик окна остаётся под липкой шапкой — свой, в шапке -->
+        <SheetClose as-child>
+          <Button type="button" variant="ghost" size="icon" class="absolute top-2 right-2 size-11 rounded-full" aria-label="Закрыть">
+            <X class="size-5" />
+          </Button>
+        </SheetClose>
         <div class="flex flex-wrap items-center gap-2">
           <Badge variant="secondary" class="font-mono">
             {{ ui.drawerBarcode }}
