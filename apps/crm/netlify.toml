@@ -36,6 +36,12 @@ Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'sel
 
 # service worker и манифест не кэшируем: иначе телефоны не увидят новую версию
 [[headers]]
+for = "/push-sw.js"
+
+[headers.values]
+Cache-Control = "no-cache"
+
+[[headers]]
 for = "/sw.js"
 
 [headers.values]

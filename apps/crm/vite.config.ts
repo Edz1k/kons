@@ -95,7 +95,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        globIgnores: ['push-sw.js'],
         navigateFallback: '/index.html',
+        // уведомления на телефон
+        importScripts: ['/push-sw.js'],
         cleanupOutdatedCaches: true,
         // запросы к Directus не перехватываем и не кэшируем
         navigateFallbackDenylist: [/^\/directus\//],

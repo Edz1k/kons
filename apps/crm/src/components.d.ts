@@ -45,6 +45,7 @@ declare module 'vue' {
     NewDealDialog: typeof import('./components/deal/NewDealDialog.vue')['default']
     NewsletterDialog: typeof import('./components/client/NewsletterDialog.vue')['default']
     ProductionBlock: typeof import('./components/deal/ProductionBlock.vue')['default']
+    PushDialog: typeof import('./components/PushDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     Select: typeof import('@brillex/shared/components/ui/select/Select.vue')['default']

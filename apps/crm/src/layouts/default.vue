@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import ProfileDialog from '@brillex/shared/components/app/ProfileDialog.vue'
-import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, Truck, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
+import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, Smartphone, Truck, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
 import { api } from '~/api/directus'
 import { initials, when } from '~/utils/crm'
 
@@ -20,6 +20,7 @@ const realtime = useRealtime()
 const profileOpen = ref(false)
 const moreOpen = ref(false)
 const bellOpen = ref(false)
+const pushOpen = ref(false)
 
 const MAIN: NavItem[] = [
   { to: '/inbox', title: 'Входящие', icon: Inbox },
@@ -72,6 +73,14 @@ watch(bellOpen, (open) => {
 crm.loadAll()
 realtime.start()
 onBeforeUnmount(realtime.stop)
+
+/** Нажали на уведомление телефона, а CRM уже открыта — переходим внутри неё (public/push-sw.js). */
+function onPushClick({ data }: MessageEvent) {
+  if (data?.type === 'crm-open' && typeof data.path === 'string' && /^\/(?!\/)/.test(data.path))
+    router.push(data.path)
+}
+navigator.serviceWorker?.addEventListener('message', onPushClick)
+onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener('message', onPushClick))
 </script>
 
 <template>
@@ -205,6 +214,11 @@ onBeforeUnmount(realtime.stop)
             Заявки, готовые заказы и другие события
           </SheetDescription>
         </SheetHeader>
+        <button type="button" class="flex min-h-12 w-full items-center gap-3 border-b px-4 text-left text-sm font-semibold hover:bg-muted" @click="bellOpen = false; pushOpen = true">
+          <Smartphone class="size-5 shrink-0 text-primary" />
+          <span class="flex-1">Уведомления на телефон</span>
+          <ChevronRight class="size-4 text-muted-foreground" />
+        </button>
         <ul class="divide-y overflow-y-auto">
           <li v-for="item in crm.notifications" :key="item.id">
             <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread, item.kind)">
@@ -223,6 +237,7 @@ onBeforeUnmount(realtime.stop)
     </Sheet>
 
     <DealSheet />
+    <PushDialog v-model:open="pushOpen" />
     <ProfileDialog
       v-model:open="profileOpen" :name="session.name" :role-name="session.roleName" :min-password="8"
       :change-password="password => api('/users/me', { method: 'PATCH', body: { password } })"

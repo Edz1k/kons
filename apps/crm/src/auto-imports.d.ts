@@ -49,6 +49,7 @@ declare global {
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const forgetPushDevice: typeof import('./composables/usePush')['forgetPushDevice']
   const getActivePinia: typeof import('pinia')['getActivePinia']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
@@ -251,6 +252,7 @@ declare global {
   const usePreferredReducedMotion: typeof import('@vueuse/core')['usePreferredReducedMotion']
   const usePreferredReducedTransparency: typeof import('@vueuse/core')['usePreferredReducedTransparency']
   const usePrevious: typeof import('@vueuse/core')['usePrevious']
+  const usePush: typeof import('./composables/usePush')['usePush']
   const useRafFn: typeof import('@vueuse/core')['useRafFn']
   const useRealtime: typeof import('./composables/useRealtime')['useRealtime']
   const useRefHistory: typeof import('@vueuse/core')['useRefHistory']
@@ -344,6 +346,9 @@ declare global {
   export type { MailFile } from './composables/useMailFiles'
   import('./composables/useMailFiles')
   // @ts-ignore
+  export type { PushPrefs } from './composables/usePush'
+  import('./composables/usePush')
+  // @ts-ignore
   export type { PeriodId, Range } from './composables/useStats'
   import('./composables/useStats')
   // @ts-ignore
@@ -402,6 +407,7 @@ declare module 'vue' {
     readonly eagerComputed: UnwrapRef<typeof import('@vueuse/core')['eagerComputed']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly forgetPushDevice: UnwrapRef<typeof import('./composables/usePush')['forgetPushDevice']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
@@ -604,6 +610,7 @@ declare module 'vue' {
     readonly usePreferredReducedMotion: UnwrapRef<typeof import('@vueuse/core')['usePreferredReducedMotion']>
     readonly usePreferredReducedTransparency: UnwrapRef<typeof import('@vueuse/core')['usePreferredReducedTransparency']>
     readonly usePrevious: UnwrapRef<typeof import('@vueuse/core')['usePrevious']>
+    readonly usePush: UnwrapRef<typeof import('./composables/usePush')['usePush']>
     readonly useRafFn: UnwrapRef<typeof import('@vueuse/core')['useRafFn']>
     readonly useRealtime: UnwrapRef<typeof import('./composables/useRealtime')['useRealtime']>
     readonly useRefHistory: UnwrapRef<typeof import('@vueuse/core')['useRefHistory']>

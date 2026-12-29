@@ -47,6 +47,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function logout() {
+    await forgetPushDevice()
     await apiLogout()
     $reset()
     useCrmStore().$reset()
