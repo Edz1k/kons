@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 import ProfileDialog from '@brillex/shared/components/app/ProfileDialog.vue'
-import { BarChart3, Bell, ChevronRight, Factory, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, Smartphone, Truck, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
+import { BarChart3, Bell, ChevronRight, Factory, HandCoins, Inbox, KanbanSquare, LogOut, Mail, MessageCircle, MoreHorizontal, Smartphone, Truck, UserRound, Users, UsersRound, Wallet } from '@lucide/vue'
 import { api } from '~/api/directus'
 import { initials, when } from '~/utils/crm'
 
@@ -32,6 +32,7 @@ const MAIN: NavItem[] = [
 const MORE: NavItem[] = [
   { to: '/chats', title: 'Чаты', icon: MessageCircle },
   { to: '/clients', title: 'Клиенты', icon: UsersRound },
+  { to: '/payments', title: 'Оплаты поставщикам', icon: HandCoins },
   { to: '/suppliers', title: 'Поставщики', icon: Truck, head: true },
   { to: '/stats', title: 'Сводка', icon: BarChart3, head: true },
   { to: '/staff', title: 'Сотрудники', icon: Users, head: true },
@@ -49,10 +50,12 @@ function go(to: string) {
   router.push(to)
 }
 
-function openNotification(id: number, deal: number | null, lead: number | null, mailThread?: number | null, kind?: string) {
+function openNotification(id: number, deal: number | null, lead: number | null, mailThread?: number | null, kind?: string, text?: string) {
   crm.markRead([id])
   bellOpen.value = false
-  if (mailThread)
+  if (kind === 'system' && /^Оплата (?:на согласование|согласована|отклонена|проведена)/.test(text ?? ''))
+    router.push('/payments')
+  else if (mailThread)
     router.push({ path: '/mail', query: { thread: mailThread } })
   else if (deal)
     router.push({ path: '/deals', query: { deal } })
@@ -221,7 +224,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener('message', on
         </button>
         <ul class="divide-y overflow-y-auto">
           <li v-for="item in crm.notifications" :key="item.id">
-            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread, item.kind)">
+            <button type="button" class="flex w-full gap-3 px-4 py-3 text-left hover:bg-muted" @click="openNotification(item.id, item.deal, item.lead, item.mail_thread, item.kind, item.text)">
               <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="item.read_at ? 'bg-transparent' : item.warn ? 'bg-warning' : 'bg-primary'" />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm" :class="!item.read_at && 'font-semibold'">{{ item.text }}</span>

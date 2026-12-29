@@ -9,6 +9,7 @@ declare global {
   const EffectScope: typeof import('vue')['EffectScope']
   const MODE_NAME: typeof import('./composables/useBot')['MODE_NAME']
   const NoCrmAccess: typeof import('./stores/session')['NoCrmAccess']
+  const PAY_CATEGORIES: typeof import('./composables/usePay')['PAY_CATEGORIES']
   const PROVIDER_NAME: typeof import('./composables/useBot')['PROVIDER_NAME']
   const ROLE_CUSTOMER: typeof import('./stores/session')['ROLE_CUSTOMER']
   const ROLE_MANAGER: typeof import('./stores/session')['ROLE_MANAGER']
@@ -92,6 +93,8 @@ declare global {
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
+  const payApi: typeof import('./composables/usePay')['payApi']
+  const payCategory: typeof import('./composables/usePay')['payCategory']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
   const reactify: typeof import('@vueuse/core')['reactify']
@@ -346,6 +349,9 @@ declare global {
   export type { MailFile } from './composables/useMailFiles'
   import('./composables/useMailFiles')
   // @ts-ignore
+  export type { PayStatus, PayRequest, PaySummary } from './composables/usePay'
+  import('./composables/usePay')
+  // @ts-ignore
   export type { PushPrefs } from './composables/usePush'
   import('./composables/usePush')
   // @ts-ignore
@@ -367,6 +373,7 @@ declare module 'vue' {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly MODE_NAME: UnwrapRef<typeof import('./composables/useBot')['MODE_NAME']>
     readonly NoCrmAccess: UnwrapRef<typeof import('./stores/session')['NoCrmAccess']>
+    readonly PAY_CATEGORIES: UnwrapRef<typeof import('./composables/usePay')['PAY_CATEGORIES']>
     readonly PROVIDER_NAME: UnwrapRef<typeof import('./composables/useBot')['PROVIDER_NAME']>
     readonly ROLE_CUSTOMER: UnwrapRef<typeof import('./stores/session')['ROLE_CUSTOMER']>
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
@@ -450,6 +457,8 @@ declare module 'vue' {
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
+    readonly payApi: UnwrapRef<typeof import('./composables/usePay')['payApi']>
+    readonly payCategory: UnwrapRef<typeof import('./composables/usePay')['payCategory']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
     readonly reactify: UnwrapRef<typeof import('@vueuse/core')['reactify']>

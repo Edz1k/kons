@@ -3,6 +3,14 @@
 export const KINDS = ['lead', 'chat', 'ready', 'task', 'mail', 'system']
 export const DEFAULT_PREFS = { kinds: KINDS, quiet_from: 21, quiet_to: 8 }
 
+/** Заявки на оплату (crm-pay): узнаём по началу текста, сумму и поставщика на экран не выносим. */
+const PAY = [
+  ['Оплата на согласование', 'Нужно согласовать оплату'],
+  ['Оплата согласована', 'Ваша заявка на оплату согласована'],
+  ['Оплата отклонена', 'Ваша заявка на оплату отклонена'],
+  ['Оплата проведена', 'Счёт поставщика оплачен'],
+]
+
 export function message(n) {
   const deal = n.deal_number ? ` №${n.deal_number}` : ''
   const text = String(n.text ?? '')
@@ -21,12 +29,15 @@ export function message(n) {
     task: () => n.deal ? `Задача по сделке${deal}` : 'Напоминание о задаче',
     mail: () => 'Новое письмо',
   }
-  const body = bodies[n.kind]?.() ?? (n.deal ? `Новое по сделке${deal}` : 'Новое уведомление')
+  const pay = PAY.find(([start]) => text.startsWith(start))
+  const body = pay?.[1] ?? bodies[n.kind]?.() ?? (n.deal ? `Новое по сделке${deal}` : 'Новое уведомление')
   return { title: 'CRM Brillex', body, url: link(n), tag: `crm-${n.id}` }
 }
 
 /** Куда ведёт нажатие — те же правила, что у колокольчика в CRM (layouts/default.vue). */
 export function link(n) {
+  if (n.kind === 'system' && /^Оплата (?:на согласование|согласована|отклонена|проведена)/.test(n.text ?? ''))
+    return '/payments'
   if (n.mail_thread)
     return `/mail?thread=${n.mail_thread}`
   if (n.deal)
