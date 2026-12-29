@@ -14,6 +14,7 @@ declare module 'vue' {
     BotTest: typeof import('./components/chat/BotTest.vue')['default']
     Button: typeof import('@brillex/shared/components/ui/button/Button.vue')['default']
     ClientPicker: typeof import('./components/client/ClientPicker.vue')['default']
+    CloseDealDialog: typeof import('./components/deal/CloseDealDialog.vue')['default']
     DealCard: typeof import('./components/deal/DealCard.vue')['default']
     DealItems: typeof import('./components/deal/DealItems.vue')['default']
     DealKp: typeof import('./components/deal/DealKp.vue')['default']

@@ -246,6 +246,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener('message', on
     </Sheet>
 
     <DealSheet />
+    <CloseDealDialog />
     <PushDialog v-model:open="pushOpen" />
     <ProfileDialog
       v-model:open="profileOpen" :name="session.name" :role-name="session.roleName" :min-password="8"

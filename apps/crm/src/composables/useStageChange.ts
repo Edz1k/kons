@@ -4,11 +4,11 @@
  */
 import type { Deal, Stage } from '~/types/crm'
 import { toast } from 'vue-sonner'
-import { balance, money } from '~/utils/crm'
+import { balance } from '~/utils/crm'
 
 export function useStageChange() {
   const { patchDeal } = useDealActions()
-  const { confirm } = useConfirm()
+  const { askClose } = useCloseDeal()
 
   /** Почему сделку нельзя перевести на стадию (null — можно). */
   function blocked(deal: Deal, stage: Stage): string | null {
@@ -37,15 +37,8 @@ export function useStageChange() {
       toast.info(reason)
       return false
     }
-    if (stage === 'done' && balance(deal) > 0) {
-      const ok = await confirm({
-        title: 'Закрыть с долгом?',
-        description: `Клиент не доплатил ${money(balance(deal))}. Сделка останется в «Долгах».`,
-        action: 'Закрыть с долгом',
-      })
-      if (!ok)
-        return false
-    }
+    if (stage === 'done' && balance(deal) > 0 && !(await askClose(deal)))
+      return false
     return (await patchDeal(deal.id, { stage })) !== null
   }
 
