@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SelectContentEmits, SelectContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
+import { useSelectTouchOutside } from '@brillex/shared/composables/useSelectTouch'
 import { cn } from '@brillex/shared/lib/utils'
 import { reactiveOmit } from '@vueuse/core'
 import {
@@ -26,6 +27,7 @@ const emits = defineEmits<SelectContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+useSelectTouchOutside()
 </script>
 
 <template>
