@@ -4,7 +4,7 @@ import { cn } from '@brillex/shared/lib/utils'
 import { Check, ScanLine } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { nameOf, num, qtyText, userName, when } from '~/utils/format'
+import { art, nameOf, num, qtyText, userName, when } from '~/utils/format'
 
 /** Заявки на выдачу по сделкам: кладовщик сканирует каждую позицию, потом списывает всё разом. */
 const session = useSessionStore()
@@ -198,7 +198,7 @@ async function cancel(r: StockRequest) {
           </button>
           <span class="min-w-0 flex-1">
             <b class="block truncate text-sm">{{ nameOf(l.variant) }}</b>
-            <small class="text-xs text-muted-foreground"><code class="font-mono">{{ l.variant.barcode }}</code><template v-if="r.status === 'new'"> · на складе {{ qtyText(l.variant.stock) }}</template></small>
+            <small class="text-xs text-muted-foreground"><code class="font-mono">{{ l.variant.barcode }}</code><template v-if="art(l.variant)"> · арт. {{ art(l.variant) }}</template><template v-if="r.status === 'new'"> · на складе {{ qtyText(l.variant.stock) }}</template></small>
             <Badge v-if="short(r, l)" variant="secondary" class="mt-0.5 bg-destructive/10 text-destructive">не хватает: сообщите менеджеру</Badge>
           </span>
           <b class="text-sm tabular-nums">{{ num(l.quantity) }} шт</b>

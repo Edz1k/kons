@@ -353,7 +353,7 @@ onMounted(() => {
         <li v-for="m in recent" :key="m.id" class="flex cursor-pointer items-start gap-3 py-2.5" @click="ui.openItem(m.variant.barcode)">
           <div class="min-w-0 flex-1">
             <b class="block truncate text-sm">{{ nameOf(m.variant) }}</b>
-            <small class="text-xs text-muted-foreground">{{ OP[m.type].name }} · {{ when(m.date_created) }} · {{ userName(m.user_created) }}</small>
+            <small class="text-xs text-muted-foreground">{{ OP[m.type].name }}<template v-if="art(m.variant)"> · арт. {{ art(m.variant) }}</template> · {{ when(m.date_created) }} · {{ userName(m.user_created) }}</small>
           </div>
           <b class="text-sm tabular-nums" :class="isMinus(m.type) ? 'text-destructive' : 'text-success'">{{ OP[m.type].sign }}{{ num(m.quantity) }}</b>
         </li>

@@ -4,7 +4,7 @@ import { cn } from '@brillex/shared/lib/utils'
 import { Download, Search } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/api/directus'
-import { downloadCsv, isCorrection, isMinus, nameOf, num, OP, qtyText, today, userName, when } from '~/utils/format'
+import { art, downloadCsv, isCorrection, isMinus, nameOf, num, OP, qtyText, today, userName, when } from '~/utils/format'
 
 /** Журнал операций: фильтры, поиск, отмена ошибочной операции (админ), выгрузка. */
 const ui = useUiStore()
@@ -178,7 +178,7 @@ async function confirmCancel() {
             </Badge>
           </div>
           <b class="mt-1 block truncate text-sm">{{ nameOf(m.variant) }}</b>
-          <small class="block text-xs text-muted-foreground"><code class="font-mono">{{ m.variant.barcode }}</code> · {{ when(m.date_created) }} · {{ userName(m.user_created) }}</small>
+          <small class="block text-xs text-muted-foreground"><code class="font-mono">{{ m.variant.barcode }}</code><template v-if="art(m.variant)"> · арт. {{ art(m.variant) }}</template> · {{ when(m.date_created) }} · {{ userName(m.user_created) }}</small>
           <small v-if="m.note" class="block text-xs text-muted-foreground">{{ m.note }}</small>
         </div>
         <div class="flex flex-col items-end gap-1">
