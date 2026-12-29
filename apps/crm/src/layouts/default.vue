@@ -177,7 +177,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener('message', on
 
     <!-- «Ещё» на телефоне -->
     <Sheet v-model:open="moreOpen">
-      <SheetContent side="bottom" class="gap-0 rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)]">
+      <SheetContent side="bottom" class="rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)]">
         <SheetHeader class="px-5 pt-5 pb-2">
           <SheetTitle>Ещё</SheetTitle>
           <SheetDescription class="sr-only">
@@ -216,7 +216,7 @@ onBeforeUnmount(() => navigator.serviceWorker?.removeEventListener('message', on
 
     <!-- уведомления -->
     <Sheet v-model:open="bellOpen">
-      <SheetContent side="right" class="w-full gap-0 p-0 sm:max-w-sm">
+      <SheetContent side="right" class="w-full p-0 sm:max-w-sm">
         <SheetHeader class="border-b p-4">
           <SheetTitle>Уведомления</SheetTitle>
           <SheetDescription class="sr-only">

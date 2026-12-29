@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Client, Deal, Mockup, Source } from '~/types/crm'
 import { cn } from '@brillex/shared/lib/utils'
-import { AlertTriangle, CalendarDays, Mail, Megaphone, PenSquare, Phone, Trash2, Truck, UserRound, X } from '@lucide/vue'
+import { AlertTriangle, CalendarDays, Mail, Megaphone, PenSquare, Phone, Trash2, Truck, UserRound } from '@lucide/vue'
 import { balance, fdate, isLate, MOCKUPS, money, phoneHref, SOURCES, STAGE_NAME, total, visitSource } from '~/utils/crm'
 import { mailDate } from '~/utils/mail'
 
@@ -114,7 +114,7 @@ const visit = computed(() => {
   <Sheet v-model:open="open">
     <SheetContent
       :side="wide ? 'right' : 'bottom'"
-      :class="cn('gap-0 overflow-y-auto bg-muted p-0', wide ? 'w-full sm:max-w-xl' : 'h-[94dvh] rounded-t-3xl')"
+      :class="cn('bg-muted p-0', wide ? 'w-full sm:max-w-xl' : 'h-[94dvh] rounded-t-3xl')"
     >
       <!-- чужая сделка (ссылка из уведомления или адреса): менеджеру — только сумма и чей клиент -->
       <div v-if="deal && !crm.canOpen(deal)" class="grid gap-2 p-6 pr-12">
@@ -130,12 +130,6 @@ const visit = computed(() => {
 
       <template v-else-if="deal">
         <SheetHeader class="sticky top-0 z-10 border-b bg-background/95 p-4 pr-14 backdrop-blur">
-          <!-- крестик окна остаётся под липкой шапкой — свой, в шапке -->
-          <SheetClose as-child>
-            <Button type="button" variant="ghost" size="icon" class="absolute top-2 right-2 size-11 rounded-full" aria-label="Закрыть сделку">
-              <X class="size-5" />
-            </Button>
-          </SheetClose>
           <div class="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             №{{ deal.number }}
             <span>·</span>

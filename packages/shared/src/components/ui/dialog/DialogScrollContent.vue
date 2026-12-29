@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
+import { usePortalOrder } from '@brillex/shared/composables/usePortalOrder'
 import { cn } from '@brillex/shared/lib/utils'
 import { X } from '@lucide/vue'
 import { reactiveOmit } from '@vueuse/core'
@@ -22,10 +23,11 @@ const emits = defineEmits<DialogContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const portalKey = usePortalOrder()
 </script>
 
 <template>
-  <DialogPortal>
+  <DialogPortal :key="portalKey">
     <DialogOverlay
       class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/80  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
     >

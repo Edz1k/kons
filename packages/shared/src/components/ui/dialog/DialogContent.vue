@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DialogContentEmits, DialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
+import { usePortalOrder } from '@brillex/shared/composables/usePortalOrder'
 import { cn } from '@brillex/shared/lib/utils'
 import { X } from '@lucide/vue'
 import { reactiveOmit } from '@vueuse/core'
@@ -24,10 +25,11 @@ const emits = defineEmits<DialogContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const portalKey = usePortalOrder()
 </script>
 
 <template>
-  <DialogPortal>
+  <DialogPortal :key="portalKey">
     <!--
       Прокручивается затемнённый фон, а не само окно: на iPhone окно с собственной прокруткой
       (position: fixed + transform + overflow) не прокручивалось — длинные окна обрезались снизу.

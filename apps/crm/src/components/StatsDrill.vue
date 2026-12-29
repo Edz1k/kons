@@ -27,9 +27,9 @@ const dealOf = (id: number) => crm.dealById.get(id) ?? null
 
 <template>
   <Sheet v-model:open="open">
-    <SheetContent side="right" class="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
-      <SheetHeader class="sticky top-0 z-10 border-b bg-background p-4">
-        <!-- крестик окна остаётся под липкой шапкой, а на телефоне окно во весь экран — выход держим в шапке -->
+    <SheetContent side="right" class="w-full p-0 sm:max-w-md">
+      <SheetHeader class="sticky top-0 z-10 border-b bg-background p-4 pr-14">
+        <!-- на телефоне окно во весь экран: выход видно сразу -->
         <SheetClose as-child>
           <Button type="button" variant="ghost" class="-mt-2 -ml-3 h-11 w-fit gap-1 px-3">
             <ChevronLeft class="size-5" /> Назад

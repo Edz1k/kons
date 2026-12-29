@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AlertDialogContentEmits, AlertDialogContentProps } from 'reka-ui'
 import type { HTMLAttributes } from 'vue'
+import { usePortalOrder } from '@brillex/shared/composables/usePortalOrder'
 import { cn } from '@brillex/shared/lib/utils'
 import { reactiveOmit } from '@vueuse/core'
 import {
@@ -20,10 +21,11 @@ const emits = defineEmits<AlertDialogContentEmits>()
 const delegatedProps = reactiveOmit(props, 'class')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+const portalKey = usePortalOrder()
 </script>
 
 <template>
-  <AlertDialogPortal>
+  <AlertDialogPortal :key="portalKey">
     <AlertDialogOverlay
       data-slot="alert-dialog-overlay"
       class="data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-[60] bg-black/80"
