@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { balance, money, today } from '~/utils/crm'
 
-/** Сделку закрывают, а клиент не доплатил: внести оплату здесь же или закрыть с долгом. */
+/** Сделку закрывают, а клиент не доплатил: оплатил всё (одно нажатие), внести часть или закрыть с долгом. */
 const { deal, answer } = useCloseDeal()
 const { addPayment } = useDealActions()
 
@@ -15,18 +15,18 @@ watch(deal, (d) => {
     return
   paying.value = false
   debt.value = balance(d)
-  Object.assign(form, { amount: String(debt.value), paid_on: today(), note: '' })
+  Object.assign(form, { amount: '', paid_on: today(), note: '' })
 })
 
 const amount = computed(() => Number(String(form.amount).replace(/\s/g, '').replace(',', '.')) || 0)
 const rest = computed(() => Math.round(debt.value - amount.value))
 
-async function pay() {
+async function pay(sum: number, note = '') {
   const id = deal.value?.id
-  if (!id || busy.value || !(amount.value > 0))
+  if (!id || busy.value || !(sum > 0))
     return
   busy.value = true
-  const saved = await addPayment(id, { amount: amount.value, paid_on: form.paid_on, note: form.note.trim() })
+  const saved = await addPayment(id, { amount: sum, paid_on: form.paid_on, note })
   busy.value = false
   // не сохранилось — окно остаётся, ошибку уже показали; сделку без оплаты не закрываем
   if (saved !== null)
@@ -50,22 +50,25 @@ function onOpenChange(open: boolean) {
       </DialogHeader>
 
       <div v-if="!paying" class="grid gap-2">
-        <Button type="button" class="h-11" @click="paying = true">
-          Внести оплату
+        <Button type="button" class="h-11" :disabled="busy" @click="pay(debt)">
+          {{ busy ? 'Сохраняем…' : `Оплачено полностью: ${money(debt)}` }}
         </Button>
-        <Button type="button" variant="outline" class="h-11" @click="answer(true)">
+        <Button type="button" variant="outline" class="h-11" :disabled="busy" @click="paying = true">
+          Внести другую сумму
+        </Button>
+        <Button type="button" variant="outline" class="h-11" :disabled="busy" @click="answer(true)">
           Закрыть с долгом
         </Button>
-        <Button type="button" variant="ghost" class="h-11" @click="answer(false)">
+        <Button type="button" variant="ghost" class="h-11" :disabled="busy" @click="answer(false)">
           Отмена
         </Button>
       </div>
 
-      <form v-else class="space-y-3" @submit.prevent="pay">
+      <form v-else class="space-y-3" @submit.prevent="pay(amount, form.note.trim())">
         <div class="grid grid-cols-2 gap-2">
           <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Сумма, ₸</span>
-            <Input v-model="form.amount" inputmode="decimal" class="h-11 tabular-nums" required />
+            <Input v-model="form.amount" inputmode="decimal" class="h-11 tabular-nums" placeholder="Сколько оплатил" required />
           </label>
           <label class="min-w-0 space-y-1">
             <span class="text-[11px] font-semibold text-muted-foreground uppercase">Дата</span>
