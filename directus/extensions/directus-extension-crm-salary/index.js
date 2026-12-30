@@ -3,7 +3,7 @@
  *
  *   GET    /crm-salary?from=&to=    люди и выплаты за период, обе даты включительно
  *   POST   /crm-salary/people       добавить человека
- *   PATCH  /crm-salary/people/:id   переименовать, убрать из списка или вернуть
+ *   PATCH  /crm-salary/people/:id   имя, офис или цех, убрать из списка или вернуть
  *   DELETE /crm-salary/people/:id   удалить: только если выплат не было
  *   POST   /crm-salary/payouts      записать выплату
  *   PATCH  /crm-salary/payouts/:id  поправить
@@ -11,6 +11,7 @@
  *
  * Таблицы crm_salary_* в Directus не заведены: в его правах и списках их нет, доступ проверяет только этот файл.
  */
+const DEPTS = ['office', 'shop'] // офис, цех
 const refuse = (text, status = 400) => Object.assign(new Error(text), { status })
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty' }).format(new Date())
 /** настоящая дата: 2026-02-31 не пройдёт */
@@ -26,6 +27,7 @@ export default {
       await db.raw(`create table if not exists crm_salary_people (
         id serial primary key,
         name varchar(100) not null,
+        dept varchar(10) not null check (dept in ('office','shop')),
         active boolean not null default true,
         created_at timestamptz not null default now())`)
       await db.raw(`create unique index if not exists crm_salary_people_name on crm_salary_people (lower(name))`)
@@ -66,6 +68,11 @@ export default {
         throw refuse('Напишите имя')
       return name
     }
+    function deptOf(body) {
+      if (!DEPTS.includes(body?.dept))
+        throw refuse('Выберите: офис или цех')
+      return body.dept
+    }
     const taken = (error) => {
       throw error.code === '23505' ? refuse('Такой человек уже есть в списке. Если его убрали, нажмите «Показать убранных»', 409) : error
     }
@@ -88,7 +95,7 @@ export default {
       if (!isDay(from) || !isDay(to) || from > to)
         throw refuse('Проверьте даты: «с» должна быть не позже «по»')
       const [people, payouts] = await Promise.all([
-        db('crm_salary_people as p').select('p.id', 'p.name', 'p.active', db.raw('exists(select 1 from crm_salary_payouts x where x.person = p.id) as used')).orderBy('p.name'),
+        db('crm_salary_people as p').select('p.id', 'p.name', 'p.dept', 'p.active', db.raw('exists(select 1 from crm_salary_payouts x where x.person = p.id) as used')).orderBy('p.name'),
         db('crm_salary_payouts as x')
           .leftJoin('directus_users as u', 'u.id', 'x.created_by')
           .whereRaw('x.paid_on between ?::date and ?::date', [from, to])
@@ -99,13 +106,15 @@ export default {
     }))
 
     router.post('/people', route(async (req) => {
-      const [row] = await db('crm_salary_people').insert({ name: nameOf(req.body) }).returning('id').catch(taken)
+      const [row] = await db('crm_salary_people').insert({ name: nameOf(req.body), dept: deptOf(req.body) }).returning('id').catch(taken)
       return { id: row.id }
     }))
     router.patch('/people/:id', route(async (req) => {
       const data = {}
       if (req.body?.name !== undefined)
         data.name = nameOf(req.body)
+      if (req.body?.dept !== undefined)
+        data.dept = deptOf(req.body)
       if (typeof req.body?.active === 'boolean')
         data.active = req.body.active
       if (!Object.keys(data).length)

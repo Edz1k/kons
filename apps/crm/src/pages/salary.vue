@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SalaryPayout, SalaryPerson } from '~/composables/useSalary'
+import type { SalaryDept, SalaryPayout, SalaryPerson } from '~/composables/useSalary'
 import { Banknote, ChevronDown, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { fdate, money, plural, today } from '~/utils/crm'
@@ -24,6 +24,8 @@ const payouts = ref<SalaryPayout[]>([])
 const loaded = ref(false)
 const failed = ref(false)
 const showRemoved = ref(false)
+const dept = ref<SalaryDept | null>(null)
+const deptName = (id: SalaryDept) => SALARY_DEPTS.find(d => d.id === id)!.name
 const opened = ref<number | null>(null)
 let request = 0
 
@@ -55,11 +57,13 @@ watch([from, to], load)
 useEventListener(document, 'visibilitychange', () => document.visibilityState === 'visible' && load())
 
 const sum = (list: SalaryPayout[]) => list.reduce((a, p) => a + p.amount, 0)
-const rows = computed(() => people.value
+const inDept = computed(() => people.value.filter(p => !dept.value || p.dept === dept.value))
+const rows = computed(() => inDept.value
   .map(person => ({ person, list: payouts.value.filter(p => p.person === person.id) }))
   // убранного показываем, если в этом периоде ему платили: иначе итог не сойдётся со списком
   .filter(r => r.person.active || r.list.length || showRemoved.value))
-const hidden = computed(() => people.value.length - rows.value.length)
+const hidden = computed(() => inDept.value.length - rows.value.length)
+const total = computed(() => rows.value.reduce((a, r) => a + sum(r.list), 0))
 const suggestions = computed(() => {
   const used = new Set(people.value.map(p => p.name.toLowerCase()))
   return crm.managers.map(u => crm.staffName(u.id)).filter(name => !used.has(name.toLowerCase()))
@@ -131,12 +135,20 @@ async function removePerson(who: SalaryPerson) {
           <Input v-model="to" type="date" class="h-11 text-foreground" />
         </label>
       </div>
+      <div class="mt-3 grid grid-cols-3 gap-1 rounded-full bg-muted p-1" role="group" aria-label="Кого показать">
+        <button
+          v-for="d in [{ id: null, name: 'Все' }, ...SALARY_DEPTS]" :key="d.name" type="button" class="h-10 rounded-full text-sm font-semibold"
+          :class="dept === d.id ? 'bg-background shadow-sm' : 'text-muted-foreground'" :aria-pressed="dept === d.id" @click="dept = d.id"
+        >
+          {{ d.name }}
+        </button>
+      </div>
       <p v-if="wrongDates" class="mt-3 text-sm font-semibold text-destructive">
         Проверьте даты: «с» должна быть не позже «по»
       </p>
       <div v-else class="mt-4 flex items-end justify-between gap-3">
-        <span class="text-sm text-muted-foreground">Всего выдали</span>
-        <b class="text-2xl font-extrabold tabular-nums">{{ !loaded || failed ? '—' : money(sum(payouts)) }}</b>
+        <span class="text-sm text-muted-foreground">Всего выдали{{ dept ? `, ${deptName(dept).toLowerCase()}` : '' }}</span>
+        <b class="text-2xl font-extrabold tabular-nums">{{ !loaded || failed ? '—' : money(total) }}</b>
       </div>
     </section>
 
@@ -156,7 +168,7 @@ async function removePerson(who: SalaryPerson) {
             <ChevronDown class="size-5 shrink-0 text-muted-foreground transition" :class="opened === who.id && 'rotate-180'" />
             <span class="min-w-0 flex-1">
               <b class="block truncate text-sm">{{ who.name }}</b>
-              <small class="text-xs text-muted-foreground">{{ failed ? 'не загрузилось' : list.length ? `${list.length} ${plural(list.length, 'выплата', 'выплаты', 'выплат')}` : 'за этот период не выдавали' }}{{ who.active ? '' : ' · убран из списка' }}</small>
+              <small class="text-xs text-muted-foreground">{{ deptName(who.dept) }} · {{ failed ? 'не загрузилось' : list.length ? `${list.length} ${plural(list.length, 'выплата', 'выплаты', 'выплат')}` : 'за этот период не выдавали' }}{{ who.active ? '' : ' · убран из списка' }}</small>
             </span>
             <b v-if="list.length" class="shrink-0 tabular-nums">{{ money(sum(list)) }}</b>
           </button>
@@ -182,7 +194,7 @@ async function removePerson(who: SalaryPerson) {
           </ul>
           <div class="flex flex-wrap gap-2 pt-2">
             <Button type="button" variant="ghost" size="sm" class="h-10" @click="editPerson(who)">
-              Изменить имя
+              Имя, офис или цех
             </Button>
             <Button v-if="who.active" type="button" variant="ghost" size="sm" class="h-10 text-destructive hover:text-destructive" @click="removePerson(who)">
               {{ who.used ? 'Убрать из списка' : 'Удалить' }}
@@ -197,12 +209,12 @@ async function removePerson(who: SalaryPerson) {
     <div v-else-if="loaded && !failed && !wrongDates" class="grid place-items-center gap-2 py-16 text-center text-muted-foreground">
       <Banknote class="size-10 opacity-40" />
       <p class="text-sm">
-        Пока никого нет. Нажмите «Добавить человека»
+        {{ dept ? `${deptName(dept)}: пока никого нет.` : 'Пока никого нет.' }} Нажмите «Добавить человека»
       </p>
     </div>
 
     <PayoutDialog v-model:open="payoutOpen" :person="person" :payout="payout" @saved="saved" />
-    <PersonDialog v-model:open="personOpen" :person="person" :suggestions="suggestions" @saved="load" />
+    <PersonDialog v-model:open="personOpen" :person="person" :suggestions="suggestions" :dept="dept" @saved="load" />
   </div>
 </template>
 

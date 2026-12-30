@@ -15,6 +15,7 @@ declare global {
   const ROLE_MANAGER: typeof import('./stores/session')['ROLE_MANAGER']
   const ROLE_NAME: typeof import('./stores/session')['ROLE_NAME']
   const ROLE_PRODUCTION: typeof import('./stores/session')['ROLE_PRODUCTION']
+  const SALARY_DEPTS: typeof import('./composables/useSalary')['SALARY_DEPTS']
   const SLEEP_DAYS: typeof import('./composables/useStats')['SLEEP_DAYS']
   const STALE_DAYS: typeof import('./composables/useStats')['STALE_DAYS']
   const WON: typeof import('./composables/useStats')['WON']
@@ -358,7 +359,7 @@ declare global {
   export type { PushPrefs } from './composables/usePush'
   import('./composables/usePush')
   // @ts-ignore
-  export type { SalaryPerson, SalaryPayout } from './composables/useSalary'
+  export type { SalaryDept, SalaryPerson, SalaryPayout } from './composables/useSalary'
   import('./composables/useSalary')
   // @ts-ignore
   export type { PeriodId, Range } from './composables/useStats'
@@ -385,6 +386,7 @@ declare module 'vue' {
     readonly ROLE_MANAGER: UnwrapRef<typeof import('./stores/session')['ROLE_MANAGER']>
     readonly ROLE_NAME: UnwrapRef<typeof import('./stores/session')['ROLE_NAME']>
     readonly ROLE_PRODUCTION: UnwrapRef<typeof import('./stores/session')['ROLE_PRODUCTION']>
+    readonly SALARY_DEPTS: UnwrapRef<typeof import('./composables/useSalary')['SALARY_DEPTS']>
     readonly SLEEP_DAYS: UnwrapRef<typeof import('./composables/useStats')['SLEEP_DAYS']>
     readonly STALE_DAYS: UnwrapRef<typeof import('./composables/useStats')['STALE_DAYS']>
     readonly WON: UnwrapRef<typeof import('./composables/useStats')['WON']>
