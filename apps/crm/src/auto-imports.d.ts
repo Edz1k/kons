@@ -113,6 +113,7 @@ declare global {
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
+  const salaryApi: typeof import('./composables/useSalary')['salaryApi']
   const setActivePinia: typeof import('pinia')['setActivePinia']
   const setIconBadge: typeof import('./composables/usePush')['setIconBadge']
   const setMapStoreSuffix: typeof import('pinia')['setMapStoreSuffix']
@@ -357,6 +358,9 @@ declare global {
   export type { PushPrefs } from './composables/usePush'
   import('./composables/usePush')
   // @ts-ignore
+  export type { SalaryPerson, SalaryPayout } from './composables/useSalary'
+  import('./composables/useSalary')
+  // @ts-ignore
   export type { PeriodId, Range } from './composables/useStats'
   import('./composables/useStats')
   // @ts-ignore
@@ -479,6 +483,7 @@ declare module 'vue' {
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveRef: UnwrapRef<typeof import('@vueuse/core')['resolveRef']>
     readonly resolveUnref: UnwrapRef<typeof import('@vueuse/core')['resolveUnref']>
+    readonly salaryApi: UnwrapRef<typeof import('./composables/useSalary')['salaryApi']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
     readonly setIconBadge: UnwrapRef<typeof import('./composables/usePush')['setIconBadge']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>

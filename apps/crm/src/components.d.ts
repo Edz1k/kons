@@ -47,6 +47,8 @@ declare module 'vue' {
     NewsletterDialog: typeof import('./components/client/NewsletterDialog.vue')['default']
     PayFile: typeof import('./components/pay/PayFile.vue')['default']
     PayForm: typeof import('./components/pay/PayForm.vue')['default']
+    PayoutDialog: typeof import('./components/salary/PayoutDialog.vue')['default']
+    PersonDialog: typeof import('./components/salary/PersonDialog.vue')['default']
     ProductionBlock: typeof import('./components/deal/ProductionBlock.vue')['default']
     PushDialog: typeof import('./components/PushDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

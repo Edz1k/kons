@@ -1,0 +1,13 @@
+{
+  "name": "directus-extension-crm-salary",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CRM: выплаты зарплаты, только для руководителей",
+  "directus:extension": {
+    "type": "endpoint",
+    "path": "index.js",
+    "source": "index.js",
+    "host": "^11.0.0"
+  }
+}
